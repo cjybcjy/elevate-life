@@ -17,13 +17,13 @@ export async function GET(request: Request) {
       where: {
         OR: [
           { category: { in: ['gold_physical', 'gold_paper'] } },
-          { category: { in: ['stock', 'fund'] }, stockCode: { not: null }, market: { not: null } },
+          { category: { in: ['stock', 'fund'] }, stockCode: { not: null } },
         ],
       },
       select: { category: true, stockCode: true, market: true },
     });
 
-    const items = await extractPriceItems(assets);
+    const items = extractPriceItems(assets);
     const result = await refreshPricesForItems(items);
 
     if (!result.success) {

@@ -28,6 +28,7 @@ export interface AntiCrawlFetchOptions {
   skipInitialDelay?: boolean;
   attempts?: number;
   timeoutMs?: number;
+  encoding?: string;
 }
 
 export async function fetchWithAntiCrawl(
@@ -60,7 +61,9 @@ export async function fetchWithAntiCrawl(
 
       try {
         const response = await fetch(url, { headers, signal: controller.signal });
-        const text = await response.text();
+        const text = options.encoding
+          ? new TextDecoder(options.encoding).decode(await response.arrayBuffer())
+          : await response.text();
         return { ok: response.ok, text, status: response.status };
       } finally {
         clearTimeout(timeout);

@@ -153,6 +153,7 @@ model RecurringRule {
   frequency     String   @default("monthly")
   interval      Int      @default(1)
   nextDueDate   DateTime @map("next_due_date")
+  reconcileThrough DateTime? @map("reconcile_through") @db.Date
   isActive      Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -255,4 +256,12 @@ model SecurityRateLimit {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@index([expiresAt])
+}
+
+model FundNav {
+  code    String
+  navDate DateTime @map("nav_date") @db.Date
+  price   Decimal  @db.Decimal(18, 4)
+
+  @@id([code, navDate])
 }

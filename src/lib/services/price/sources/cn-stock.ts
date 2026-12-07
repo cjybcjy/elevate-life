@@ -13,8 +13,8 @@ interface PriceResult {
 }
 
 function detectExchange(code: string): string {
-  // Shanghai: 6xxxxx, Shenzhen: 0xxxxx, 3xxxxx (ChiNext)
-  if (code.startsWith('6')) return 'sh';
+  // Shanghai stocks and exchange-traded funds.
+  if (/^[56]/.test(code)) return 'sh';
   return 'sz';
 }
 

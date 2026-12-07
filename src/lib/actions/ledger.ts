@@ -8,6 +8,7 @@ import { revalidateTag } from 'next/cache';
 import Decimal from 'decimal.js';
 import { autoCategorizeForUser } from '@/lib/services/category-rule-matcher';
 import type { Prisma } from '@prisma/client';
+import { adjustAssetBalance } from '@/lib/services/asset-balance';
 import { buildTransactionEffectDeltas } from '@/lib/transaction-effects';
 import { selectTransactionBudgetId } from '@/lib/transaction-budget';
 import {
@@ -29,39 +30,6 @@ type CreateTransactionResult =
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败';
-}
-
-async function adjustAssetBalance(
-  tx: Prisma.TransactionClient,
-  assetId: string,
-  userId: string,
-  derivedKey: string,
-  delta: Decimal,
-  missingMessage: string,
-  insufficientMessage: string,
-) {
-  const [asset] = await tx.$queryRaw<{ id: string; balance: string }[]>`
-    SELECT id, balance FROM "Asset"
-    WHERE id = ${assetId} AND user_id = ${userId}
-    FOR UPDATE
-  `;
-  if (!asset) throw new Error(missingMessage);
-
-  const currentBalance = new Decimal(
-    decryptValue(asset.balance, derivedKey, userId),
-  );
-  const newBalance = currentBalance.plus(delta);
-  if (newBalance.isNegative()) {
-    throw new Error(insufficientMessage);
-  }
-
-  await tx.asset.update({
-    where: { id: asset.id },
-    data: {
-      balance: encryptValue(newBalance.toFixed(4), derivedKey, userId),
-      isEncrypted: true,
-    },
-  });
 }
 
 async function adjustLiabilityBalance(
@@ -311,57 +279,13 @@ export async function createTransaction(data: {
         candidates: automaticBudgetCandidates,
       });
 
-      // Deduct from source account (if set)
       if (data.fromAccountId) {
-        const [asset] = await tx.$queryRaw<
-          { id: string; balance: string }[]
-        >`
-          SELECT id, balance FROM "Asset"
-          WHERE id = ${data.fromAccountId} AND user_id = ${userId}
-          FOR UPDATE
-        `;
-        if (!asset) throw new Error('Source asset not found');
-
-        const currentBalance = new Decimal(
-          decryptValue(asset.balance, derivedKey, userId),
-        );
-        const newBalance = currentBalance.minus(amount);
-        if (newBalance.isNegative()) {
-          throw new Error('Insufficient balance');
-        }
-
-        await tx.asset.update({
-          where: { id: asset.id },
-          data: {
-            balance: encryptValue(newBalance.toFixed(4), derivedKey, userId),
-            isEncrypted: true,
-          },
-        });
+        await adjustAssetBalance(tx, data.fromAccountId, userId, derivedKey, amount.negated(), null,
+          'Source asset not found', 'Insufficient balance');
       }
-
-      // Add to target account (if set)
       if (data.toAccountId) {
-        const [asset] = await tx.$queryRaw<
-          { id: string; balance: string }[]
-        >`
-          SELECT id, balance FROM "Asset"
-          WHERE id = ${data.toAccountId} AND user_id = ${userId}
-          FOR UPDATE
-        `;
-        if (!asset) throw new Error('Target asset not found');
-
-        const currentBalance = new Decimal(
-          decryptValue(asset.balance, derivedKey, userId),
-        );
-        const newBalance = currentBalance.plus(amount);
-
-        await tx.asset.update({
-          where: { id: asset.id },
-          data: {
-            balance: encryptValue(newBalance.toFixed(4), derivedKey, userId),
-            isEncrypted: true,
-          },
-        });
+        await adjustAssetBalance(tx, data.toAccountId, userId, derivedKey, amount, data.currency || 'CNY',
+          'Target asset not found', 'Insufficient balance');
       }
 
       if (data.liabilityId) {
@@ -511,6 +435,7 @@ export async function updateTransaction(
             userId,
             derivedKey,
             delta.delta,
+            delta.id === nextEffect.fromAccountId ? null : existing.currency,
             'Asset not found',
             'Insufficient balance',
           );
@@ -568,57 +493,13 @@ export async function deleteTransaction(id: string) {
     const amount = existing.amount;
 
     await prisma.$transaction(async (tx) => {
-      // Reverse: add back to source account (if set)
       if (existing.fromAccountId) {
-        const [asset] = await tx.$queryRaw<
-          { id: string; balance: string }[]
-        >`
-          SELECT id, balance FROM "Asset"
-          WHERE id = ${existing.fromAccountId} AND user_id = ${userId}
-          FOR UPDATE
-        `;
-        if (!asset) throw new Error('Source asset not found');
-
-        const currentBalance = new Decimal(
-          decryptValue(asset.balance, derivedKey, userId),
-        );
-        const newBalance = currentBalance.plus(amount);
-
-        await tx.asset.update({
-          where: { id: asset.id },
-          data: {
-            balance: encryptValue(newBalance.toFixed(4), derivedKey, userId),
-            isEncrypted: true,
-          },
-        });
+        await adjustAssetBalance(tx, existing.fromAccountId, userId, derivedKey, amount, null,
+          'Source asset not found', 'Insufficient balance');
       }
-
-      // Reverse: deduct from target account (if set)
       if (existing.toAccountId) {
-        const [asset] = await tx.$queryRaw<
-          { id: string; balance: string }[]
-        >`
-          SELECT id, balance FROM "Asset"
-          WHERE id = ${existing.toAccountId} AND user_id = ${userId}
-          FOR UPDATE
-        `;
-        if (!asset) throw new Error('Target asset not found');
-
-        const currentBalance = new Decimal(
-          decryptValue(asset.balance, derivedKey, userId),
-        );
-        const newBalance = currentBalance.minus(amount);
-        if (newBalance.isNegative()) {
-          throw new Error('Insufficient balance to reverse');
-        }
-
-        await tx.asset.update({
-          where: { id: asset.id },
-          data: {
-            balance: encryptValue(newBalance.toFixed(4), derivedKey, userId),
-            isEncrypted: true,
-          },
-        });
+        await adjustAssetBalance(tx, existing.toAccountId, userId, derivedKey, amount.negated(), existing.currency,
+          'Target asset not found', 'Insufficient balance to reverse');
       }
 
       if (existing.liabilityId) {

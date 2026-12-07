@@ -1,19 +1,21 @@
 'use server';
 
 import { prisma } from '@/lib/prisma';
+import { reconcileFundRulesForUser } from '@/lib/services/recurring-processor';
+import { getFundPositions } from '@/lib/services/fund-dca';
 import { auth } from '@/lib/auth';
-import { getUserKey } from '@/lib/key-cache';
+import { getUserKey, setUserKey } from '@/lib/key-cache';
 import { encryptValue, createValueDecryptor } from '@/lib/crypto';
 import { revalidateTag } from 'next/cache';
 import Decimal from 'decimal.js';
 import {
+  extractPriceItems,
   fetchSinglePrice,
-  isMarketPriced,
+  getAssetPriceItem,
   isStale,
   refreshPricesForUser,
   upsertMarketPrice,
 } from '@/lib/services/price';
-import { fetchGoldPrice } from '@/lib/services/price/sources/gold';
 
 function detectMarket(stockCode?: string): string | undefined {
   if (!stockCode) return undefined;
@@ -32,23 +34,19 @@ export async function getAssets() {
   const userId = session?.user?.id;
   if (!userId) return { success: false, error: 'Unauthorized' };
 
-  const derivedKey = session?.user?.derivedKey || await getUserKey(userId);
+  const cachedKey = await getUserKey(userId);
+  const derivedKey = cachedKey || session.user.derivedKey;
   if (!derivedKey) return { success: false, error: '会话密钥已过期，请退出重新登录' };
+  if (!cachedKey) await setUserKey(userId, derivedKey, Date.parse(session.expires));
 
+  const fundReconciliationErrors = await reconcileFundRulesForUser(userId, derivedKey);
   const assets = await prisma.asset.findMany({
     where: { userId },
     orderBy: { createdAt: 'desc' },
   });
 
   // Collect all market-priced asset codes to batch-fetch prices
-  const codesToFetch: { code: string; market: string }[] = [];
-  for (const a of assets) {
-    if (a.category === 'gold_physical' || a.category === 'gold_paper') {
-      codesToFetch.push({ code: 'AU9999', market: 'commodity' });
-    } else if ((a.category === 'stock' || a.category === 'fund') && a.stockCode && a.market) {
-      codesToFetch.push({ code: a.stockCode, market: a.market });
-    }
-  }
+  const codesToFetch = extractPriceItems(assets);
 
   // Fetch all relevant prices from cache
   const prices = codesToFetch.length > 0
@@ -77,11 +75,21 @@ export async function getAssets() {
     }
   }
 
+  const fundPositions = assets.some(asset => asset.valuationMethod === 'fund_dca')
+    ? await getFundPositions(userId) : undefined;
   const decrypt = createValueDecryptor(derivedKey, userId);
   const decrypted = assets.map((a) => {
+    const priceItem = getAssetPriceItem(a);
+    const market = a.category === 'fund' ? priceItem?.market ?? a.market : a.market;
     try {
-      const balance = decrypt(a.balance);
-      const costPrice = a.costPrice ? decrypt(a.costPrice) : null;
+      const position = fundPositions?.get(a.id);
+      const pending = new Decimal(position?.pending ?? 0);
+      const quantity = position ? new Decimal(position.quantity) : a.quantity;
+      const costPrice = position?.cost ?? (a.costPrice ? decrypt(a.costPrice) : null);
+      const costUnitPrice = position
+        ? (quantity?.gt(0) ? new Decimal(position.cost).minus(pending).div(quantity) : null)
+        : a.costUnitPrice;
+      const balance = position?.cost ?? decrypt(a.balance);
 
       // Compute market value for market-priced assets
       let currentUnitPrice: number | null = null;
@@ -89,21 +97,13 @@ export async function getAssets() {
       let marketValue: string = balance;
       let priceCurrency: string | null = null;
 
-      if (a.category === 'gold_physical' || a.category === 'gold_paper') {
-        const priceData = priceMap.get('AU9999|commodity');
-        if (priceData && a.quantity) {
+      if (priceItem && (priceItem.market === 'commodity' || quantity)) {
+        const priceData = priceMap.get(`${priceItem.code}|${priceItem.market}`);
+        if (priceData && quantity) {
           currentUnitPrice = priceData.price;
-          marketValue = new Decimal(a.quantity.toString()).times(priceData.price).toFixed(4);
+          marketValue = quantity.times(priceData.price).plus(pending).toFixed(4);
           currentValue = marketValue;
-          priceCurrency = priceData.currency;
-        }
-      } else if ((a.category === 'stock' || a.category === 'fund') && a.stockCode && a.market && a.quantity) {
-        const priceData = priceMap.get(`${a.stockCode}|${a.market}`);
-        if (priceData) {
-          currentUnitPrice = priceData.price;
-          marketValue = new Decimal(a.quantity.toString()).times(priceData.price).toFixed(4);
-          currentValue = marketValue;
-          priceCurrency = priceData.currency;
+          priceCurrency = priceItem.market === 'cn_fund' ? a.currency : priceData.currency;
         }
       } else {
         // Non-market-priced: apply straight-line depreciation if configured
@@ -127,8 +127,8 @@ export async function getAssets() {
         }
       }
 
-      const quantityNum = a.quantity ? Number(a.quantity) : null;
-      const costUnitPriceNum = a.costUnitPrice ? Number(a.costUnitPrice) : null;
+      const quantityNum = quantity ? Number(quantity) : null;
+      const costUnitPriceNum = costUnitPrice ? Number(costUnitPrice) : null;
 
       return {
         id: a.id,
@@ -141,9 +141,11 @@ export async function getAssets() {
         liquidityTier: a.liquidityTier,
         isEncrypted: a.isEncrypted,
         costPrice,
+        pendingFundAmount: position ? pending.toNumber() : null,
+        fundReconciliationError: fundReconciliationErrors.get(a.id),
         quantity: quantityNum,
         stockCode: a.stockCode,
-        market: a.market,
+        market,
         costUnitPrice: costUnitPriceNum,
         unitPrice: currentUnitPrice,
         currentValue,
@@ -170,7 +172,7 @@ export async function getAssets() {
         costPrice: null,
         quantity: quantityNum,
         stockCode: a.stockCode,
-        market: a.market,
+        market,
         costUnitPrice: costUnitPriceNum,
         unitPrice: null,
         currentValue: null,
@@ -210,48 +212,26 @@ export async function createAsset(data: {
   const derivedKey = session?.user?.derivedKey || await getUserKey(userId);
   if (!derivedKey) return { success: false, error: '会话密钥已过期，请退出重新登录' };
 
-  // Auto-detect market from stock code if not provided
-  const resolvedMarket = data.market || detectMarket(data.stockCode);
+  const stockCode = data.stockCode?.trim();
+  const market = data.market || detectMarket(stockCode);
+  const priceItem = getAssetPriceItem({ category: data.category, stockCode, market });
+  const resolvedMarket = data.category === 'fund' ? priceItem?.market ?? market : market;
 
   try {
     // For market-priced assets, fetch initial price and compute balance
     let balanceStr: string;
     let fetchedPrice: Decimal | null = null;
-    if (isMarketPriced(data.category) && data.quantity) {
-      const quantityDec = new Decimal(data.quantity);
-      let currentPrice: Decimal;
-
-      if (data.category === 'gold_physical' || data.category === 'gold_paper') {
-        try {
-          const result = await fetchGoldPrice();
-          await upsertMarketPrice(result);
-          currentPrice = new Decimal(result.price);
-        } catch (error) {
-          console.error('Failed to fetch gold price:', error);
-          const cached = await prisma.marketPrice.findUnique({
-            where: { code_market: { code: 'AU9999', market: 'commodity' } },
-          });
-          currentPrice = cached ? new Decimal(cached.price.toString()) : new Decimal(0);
-        }
-        balanceStr = quantityDec.times(currentPrice).toFixed(4);
-        fetchedPrice = currentPrice;
-      } else if ((data.category === 'stock' || data.category === 'fund') && data.stockCode && resolvedMarket) {
-        try {
-          const result = await fetchSinglePrice(data.stockCode, resolvedMarket);
-          await upsertMarketPrice(result);
-          currentPrice = new Decimal(result.price);
-        } catch (error) {
-          console.error(`Failed to fetch price for ${data.stockCode} (${resolvedMarket}):`, error);
-          const cached = await prisma.marketPrice.findUnique({
-            where: { code_market: { code: data.stockCode, market: resolvedMarket } },
-          });
-          currentPrice = cached ? new Decimal(cached.price.toString()) : new Decimal(0);
-        }
-        balanceStr = quantityDec.times(currentPrice).toFixed(4);
-        fetchedPrice = currentPrice;
-      } else {
-        balanceStr = new Decimal(data.balance || '0').toFixed(4);
+    if (priceItem && data.quantity) {
+      try {
+        const result = await fetchSinglePrice(priceItem.code, priceItem.market);
+        await upsertMarketPrice(result);
+        fetchedPrice = new Decimal(result.price);
+      } catch (error) {
+        console.error(`Failed to fetch price for ${priceItem.code} (${priceItem.market}):`, error);
+        const cached = await prisma.marketPrice.findUnique({ where: { code_market: priceItem } });
+        fetchedPrice = new Decimal(cached?.price.toString() ?? 0);
       }
+      balanceStr = new Decimal(data.quantity).times(fetchedPrice).toFixed(4);
     } else {
       balanceStr = new Decimal(data.balance || '0').toFixed(4);
     }
@@ -287,7 +267,7 @@ export async function createAsset(data: {
         isEncrypted: true,
         costPrice: encryptedCostPrice,
         quantity: data.quantity ? new Decimal(data.quantity) : undefined,
-        stockCode: data.stockCode,
+        stockCode,
         market: resolvedMarket,
         costUnitPrice: effectiveCostUnitPrice ? new Decimal(effectiveCostUnitPrice) : undefined,
         purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : undefined,

@@ -1,9 +1,8 @@
-import type { Prisma } from '@prisma/client';
-import Decimal from 'decimal.js';
 import { revalidateTag } from 'next/cache';
-import { decryptValue, encryptValue } from '@/lib/crypto';
+import { adjustAssetBalance } from './asset-balance';
 import { getUserKey } from '@/lib/key-cache';
 import { prisma } from '@/lib/prisma';
+import { getWorkday, isRecurringDue, isWorkdayFrequency, localCalendarDate, moveToWorkday } from '@/lib/recurring-workdays';
 
 type ProcessRecurringResult = {
   ruleId: string;
@@ -12,6 +11,7 @@ type ProcessRecurringResult = {
   error?: string;
   nextDueDate?: Date;
   skipped?: boolean;
+  toAccountId?: string | null;
 };
 
 function computeNextDueDate(current: Date, frequency: string, interval: number): Date {
@@ -61,54 +61,29 @@ async function getRecurringUserKey(
   return key;
 }
 
-async function adjustRecurringAssetBalance(
-  tx: Prisma.TransactionClient,
-  assetId: string,
-  userId: string,
-  derivedKey: string,
-  delta: Decimal,
-) {
-  const [asset] = await tx.$queryRaw<{ id: string; balance: string }[]>`
-    SELECT id, balance FROM "Asset"
-    WHERE id = ${assetId} AND user_id = ${userId}
-    FOR UPDATE
-  `;
-  if (!asset) throw new Error('资金账户不存在');
-
-  const currentBalance = new Decimal(decryptValue(asset.balance, derivedKey, userId));
-  const newBalance = currentBalance.plus(delta);
-  if (newBalance.isNegative()) {
-    throw new Error('资金账户余额不足');
-  }
-
-  await tx.asset.update({
-    where: { id: asset.id },
-    data: {
-      balance: encryptValue(newBalance.toFixed(4), derivedKey, userId),
-      isEncrypted: true,
-    },
-  });
-}
-
 type ProcessDueRecurringOptions = {
   userId?: string;
   derivedKey?: string | null;
+  reconciliationOnly?: boolean;
 };
 
 async function processDueRecurring(options: ProcessDueRecurringOptions = {}) {
   const now = new Date();
+  const today = localCalendarDate(now);
   const knownKeys = new Map<string, string>();
   if (options.userId && options.derivedKey) {
     knownKeys.set(options.userId, options.derivedKey);
   }
 
-  const dueRules = await prisma.recurringRule.findMany({
+  const candidates = await prisma.recurringRule.findMany({
     where: {
       isActive: true,
-      nextDueDate: { lte: now },
+      nextDueDate: { lte: today > now ? today : now },
+      ...(options.reconciliationOnly ? { reconcileThrough: { not: null } } : {}),
       ...(options.userId ? { userId: options.userId } : {}),
     },
   });
+  const dueRules = candidates.filter((rule) => isRecurringDue(rule.nextDueDate, rule.frequency, now, today));
 
   const results: ProcessRecurringResult[] = [];
 
@@ -138,7 +113,7 @@ async function processDueRecurring(options: ProcessDueRecurringOptions = {}) {
         });
         if (!rule) throw new Error('周期规则不存在');
 
-        if (!rule.isActive || rule.nextDueDate > now) {
+        if (!rule.isActive || (options.reconciliationOnly && !rule.reconcileThrough) || !isRecurringDue(rule.nextDueDate, rule.frequency, now, today)) {
           nextDue = rule.nextDueDate;
           return;
         }
@@ -148,47 +123,88 @@ async function processDueRecurring(options: ProcessDueRecurringOptions = {}) {
           throw new Error('会话密钥已过期，请退出重新登录后再自动记录');
         }
 
-        nextDue = computeNextFutureDueDate(rule.nextDueDate, rule.frequency, rule.interval, now);
-
-        if (rule.fromAccountId && derivedKey) {
-          await adjustRecurringAssetBalance(
-            tx,
-            rule.fromAccountId,
-            rule.userId,
-            derivedKey,
-            rule.amount.negated(),
-          );
+        const occurrenceDates: Date[] = [];
+        if (rule.frequency === 'us-trading-days') {
+          nextDue = moveToWorkday(rule.nextDueDate, rule.frequency);
+          while (nextDue <= today && getWorkday(nextDue, rule.frequency) === true) {
+            occurrenceDates.push(nextDue);
+            nextDue = moveToWorkday(nextDue, rule.frequency, 1);
+          }
+        } else {
+          occurrenceDates.push(now);
+          nextDue = isWorkdayFrequency(rule.frequency)
+            ? moveToWorkday(today, rule.frequency, 1)
+            : computeNextFutureDueDate(rule.nextDueDate, rule.frequency, rule.interval, now);
         }
 
-        if (rule.toAccountId && derivedKey) {
-          await adjustRecurringAssetBalance(
-            tx,
-            rule.toAccountId,
-            rule.userId,
-            derivedKey,
-            rule.amount,
-          );
+        const description = rule.description || `[周期] ${rule.name}`;
+        let datesToCreate = occurrenceDates;
+        let correction = rule.amount.times(0);
+        let correctedCount = 0;
+        if (rule.frequency === 'us-trading-days' && occurrenceDates.length) {
+          // Legacy recurring entries used random IDs and the actual posting time.
+          const end = new Date(occurrenceDates[occurrenceDates.length - 1]);
+          end.setUTCDate(end.getUTCDate() + 1);
+          const previous = await tx.transaction.findMany({
+            where: {
+              userId: rule.userId, type: rule.type, currency: rule.currency,
+              fromAccountId: rule.fromAccountId, toAccountId: rule.toAccountId, description,
+              // New rules have their own date-based IDs, even when their names coincide.
+              OR: [{ NOT: { id: { contains: ':' } } }, { id: { startsWith: rule.id + ':' } }],
+              occurredAt: { gte: occurrenceDates[0], lt: end },
+            },
+            select: { id: true, amount: true, occurredAt: true },
+          });
+          const scheduled = new Set(occurrenceDates.map(date => date.toISOString().slice(0, 10)));
+          const posted = new Set<string>();
+          for (const entry of previous) {
+            const date = entry.occurredAt.toISOString().slice(0, 10);
+            if (!scheduled.has(date)) continue;
+            if (posted.has(date)) throw new Error(`${date} 存在重复定投流水，请先核对`);
+            posted.add(date);
+            if (rule.reconcileThrough && date <= rule.reconcileThrough.toISOString().slice(0, 10)
+              && !entry.amount.eq(rule.amount)) {
+              correction = correction.plus(rule.amount.minus(entry.amount));
+              await tx.transaction.update({ where: { id: entry.id }, data: { amount: rule.amount } });
+              correctedCount++;
+            }
+          }
+          datesToCreate = occurrenceDates.filter(date => !posted.has(date.toISOString().slice(0, 10)));
         }
-
-        await tx.transaction.create({
-          data: {
+        const created = await tx.transaction.createMany({
+          data: datesToCreate.map(occurredAt => ({
+            ...(rule.frequency === 'us-trading-days'
+              ? { id: `${rule.id}:${occurredAt.toISOString().slice(0, 10)}` } : {}),
             type: rule.type,
             amount: rule.amount,
             categoryId: rule.categoryId,
             fromAccountId: rule.fromAccountId,
             toAccountId: rule.toAccountId,
-            description: rule.description || `[周期] ${rule.name}`,
-            occurredAt: now,
+            description,
+            occurredAt,
             currency: rule.currency,
             userId: rule.userId,
-          },
+          })),
+          skipDuplicates: true,
         });
+        const amount = rule.amount.times(created.count).plus(correction);
+        if (!amount.isZero() && rule.fromAccountId && derivedKey) {
+          await adjustAssetBalance(tx, rule.fromAccountId, rule.userId, derivedKey, amount.negated(), null,
+            '资金账户不存在', '资金账户余额不足');
+        }
+        if (!amount.isZero() && rule.toAccountId && derivedKey) {
+          await adjustAssetBalance(tx, rule.toAccountId, rule.userId, derivedKey, amount, rule.currency,
+            '资金账户不存在', '资金账户余额不足');
+        }
 
         await tx.recurringRule.update({
           where: { id: rule.id },
-          data: { nextDueDate: nextDue },
+          data: {
+            nextDueDate: nextDue,
+            ...(rule.reconcileThrough && nextDue > rule.reconcileThrough ? { reconcileThrough: null } : {}),
+          },
         });
-        transactionCreated = true;
+        transactionCreated = created.count > 0 || correctedCount > 0;
       });
 
       results.push({
@@ -203,13 +219,14 @@ async function processDueRecurring(options: ProcessDueRecurringOptions = {}) {
         ruleId: candidate.id,
         name: candidate.name,
         success: false,
+        toAccountId: candidate.toAccountId,
         error: error instanceof Error ? error.message : '周期任务处理失败',
       });
     }
   }
 
   const userIds = [...new Set(dueRules.map((rule) => rule.userId))];
-  for (const userId of userIds) {
+  for (const userId of options.reconciliationOnly ? [] : userIds) {
     revalidateTag(`user-${userId}`, 'default');
   }
 
@@ -222,4 +239,10 @@ export async function processAllDueRecurring() {
 
 export async function processDueRecurringForUser(userId: string, derivedKey: string) {
   return processDueRecurring({ userId, derivedKey });
+}
+
+export async function reconcileFundRulesForUser(userId: string, derivedKey: string) {
+  const result = await processDueRecurring({ userId, derivedKey, reconciliationOnly: true });
+  return new Map(result.data.filter(entry => !entry.success)
+    .map(entry => [entry.toAccountId, entry.error]));
 }

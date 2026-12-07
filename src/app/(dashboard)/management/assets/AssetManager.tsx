@@ -267,7 +267,7 @@ export default function AssetManager() {
       {error && (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-red-500/10 px-4 py-3 text-sm text-ledger-danger">
           <span>{error}</span>
-          <button onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button onClick={() => setError('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       )}
 
@@ -332,7 +332,7 @@ export default function AssetManager() {
       <form
         id="create-form"
         action={handleCreate}
-        className="mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
       >
         <div>
           <label className="block text-xs text-ledger-muted mb-1">名称</label>
@@ -374,6 +374,7 @@ export default function AssetManager() {
           >
             <option value="">无需</option>
             <option value="cn">A股</option>
+            <option value="cn_fund">场外基金</option>
             <option value="hk">港股</option>
             <option value="us">美股</option>
           </select>

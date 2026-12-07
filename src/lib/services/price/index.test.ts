@@ -1,7 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { isStale, runWithConcurrency } from './index';
+import { extractPriceItems, fetchSinglePrice, isStale, runWithConcurrency } from './index';
+
+test('fund NAV uses its own quote and cache key while listed funds use exchange prices', async (t) => {
+  const [nav, sameCodeStock, shEtf, szEtf, usEtf] = extractPriceItems([
+    { category: 'fund', stockCode: '000001', market: 'cn' },
+    { category: 'stock', stockCode: '000001', market: 'cn' },
+    { category: 'fund', stockCode: '513100' },
+    { category: 'fund', stockCode: '159941', market: 'cn' },
+    { category: 'fund', stockCode: 'VOO', market: 'us' },
+  ]);
+  assert.deepEqual([sameCodeStock, shEtf, szEtf, usEtf], [
+    { code: '000001', market: 'cn' },
+    { code: '513100', market: 'cn' },
+    { code: '159941', market: 'cn' },
+    { code: 'VOO', market: 'us' },
+  ]);
+
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, 'https://hq.sinajs.cn/list=f_000001');
+    return new Response('var hq_str_f_000001="Fund,1.8328,2.1234,1.8094,2026-11-06,0.78";');
+  });
+  const quote = await fetchSinglePrice(nav.code, nav.market, { skipInitialDelay: true });
+  assert.deepEqual({ code: quote.code, market: quote.market, price: quote.price }, {
+    code: '000001', market: 'cn_fund', price: 1.8328,
+  });
+});
 
 test('A-share prices are stale after a short delay during trading hours', () => {
   const duringTrading = new Date('2026-07-03T02:08:00.000Z'); // 10:08 Beijing time, Friday
