@@ -23,6 +23,9 @@ export const authConfig = {
         session.user.username = token.username as string;
         session.user.derivedKey = token.derivedKey as string;
       }
+      if (typeof token.exp === 'number') {
+        return { ...session, expires: new Date(Math.min(Date.parse(session.expires), token.exp * 1000)).toISOString() };
+      }
       return session;
     },
   },

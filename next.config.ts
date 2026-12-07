@@ -18,7 +18,6 @@ const contentSecurityPolicy = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  ...(!isDevelopment ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -51,13 +50,24 @@ const nextConfig: NextConfig = {
         key: "Permissions-Policy",
         value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
       },
-      ...(!isDevelopment
-        ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
-        : []),
     ];
 
     return [
       { source: "/:path*", headers: securityHeaders },
+      ...(!isDevelopment ? [{
+        source: "/:path*",
+        // Production builds also serve HTTP loopback URLs through local tunnels.
+        // Safari upgrades localhost requests when this directive is present.
+        missing: [{
+          type: "header" as const,
+          key: "host",
+          value: "(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?",
+        }],
+        headers: [
+          { key: "Content-Security-Policy", value: `${contentSecurityPolicy}; upgrade-insecure-requests` },
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+        ],
+      }] : []),
       {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
