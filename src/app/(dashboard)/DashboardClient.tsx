@@ -254,7 +254,7 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
   return (
     <div style={{
       display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
       gap: '16px',
       maxWidth: 1400,
       margin: '0 auto',
@@ -280,15 +280,15 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
         />
       </ErrorBoundary>
 
-      {/* Assets */}
+      {/* Assets & Debts side by side */}
       <ErrorBoundary name="Assets">
-        <div className="card">
+        <div className="card" style={{ height: '100%' }}>
           <div className="card-header">
             <span>资产配置</span>
             <Link pending href="/management/assets" className="btn btn-outline btn-sm">管理</Link>
           </div>
           <div className="card-body" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <div style={{ flex: '0 0 280px', width: 280, maxWidth: '100%', display: 'flex', justifyContent: 'center' }}>
+            <div style={{ flex: '0 1 280px', width: 'min(280px, 100%)', maxWidth: '100%', display: 'flex', justifyContent: 'center', margin: '0 auto' }}>
               {ringData.length > 0 ? (
                 <DeferredContent minHeight={280} fallback={<ChartSkeleton height={280} width={280} />}>
                   <AssetRingChart
@@ -304,7 +304,7 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
                 <div style={{ width: 260, height: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)' }}>暂无数据</div>
               )}
             </div>
-            <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               {Object.entries(catTotals).sort(([, a], [, b]) => b - a).map(([cat, total]) => {
                 const cfg = categoryConfig[cat] || categoryConfig.other;
                 const pct = totalAssets.gt(0) ? (total / totalAssets.toNumber() * 100).toFixed(1) : '0';
@@ -340,6 +340,34 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
         </div>
       </ErrorBoundary>
 
+      <ErrorBoundary name="Debts">
+        <div className="card" style={{ height: '100%' }}>
+          <div className="card-header">
+            <span>负债总览</span>
+            <Link pending href="/management/liabilities" className="btn btn-outline btn-sm">管理</Link>
+          </div>
+          <div className="card-body" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <div style={{ flex: '0 1 280px', width: 'min(280px, 100%)', maxWidth: '100%', display: 'flex', justifyContent: 'center', margin: '0 auto' }}>
+              {funnelData.length > 0 ? (
+                <DeferredContent minHeight={280} fallback={<ChartSkeleton height={280} width={280} />}>
+                  <DebtFunnelChart data={funnelData} size={280} />
+                </DeferredContent>
+              ) : (
+                <div style={{ width: 'min(280px, 100%)', height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>暂无负债</div>
+              )}
+            </div>
+            <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 8, width: '100%' }}>
+                总额 <AmountDisplay amount={totalLiabilities.toNumber()} className="font-bold" /> · WACR <span style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{(wacr * 100).toFixed(2)}%</span>
+              </div>
+              <DeferredContent minHeight={220} fallback={<PanelSkeleton height={220} />}>
+                <LiabilityCards liabilities={liabilities} transactions={transactions} assets={assets} />
+              </DeferredContent>
+            </div>
+          </div>
+        </div>
+      </ErrorBoundary>
+
       {/* Stocks */}
       <ErrorBoundary name="Stocks">
         <div className="card" style={{ gridColumn: '1 / -1' }}>
@@ -354,35 +382,6 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
             <DeferredContent minHeight={160} fallback={<PanelSkeleton height={160} />}>
               <StockTable stocks={stocks} forexRates={forexRates} pricesStale={pricesStale} />
             </DeferredContent>
-          </div>
-        </div>
-      </ErrorBoundary>
-
-      {/* Debts */}
-      <ErrorBoundary name="Debts">
-        <div className="card">
-          <div className="card-header">
-            <span>负债总览</span>
-            <Link pending href="/management/liabilities" className="btn btn-outline btn-sm">管理</Link>
-          </div>
-          <div className="card-body" style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <div style={{ flex: '0 1 300px', width: 'min(300px, 100%)', maxWidth: '100%', display: 'flex', justifyContent: 'center' }}>
-              {funnelData.length > 0 ? (
-                <DeferredContent minHeight={300} fallback={<ChartSkeleton height={300} />}>
-                  <DebtFunnelChart data={funnelData} size={300} />
-                </DeferredContent>
-              ) : (
-                <div style={{ width: 'min(300px, 100%)', height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>暂无负债</div>
-              )}
-            </div>
-            <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 8, width: '100%' }}>
-                总额 <AmountDisplay amount={totalLiabilities.toNumber()} className="font-bold" /> · WACR <span style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{(wacr * 100).toFixed(2)}%</span>
-              </div>
-              <DeferredContent minHeight={220} fallback={<PanelSkeleton height={220} />}>
-                <LiabilityCards liabilities={liabilities} transactions={transactions} assets={assets} />
-              </DeferredContent>
-            </div>
           </div>
         </div>
       </ErrorBoundary>
