@@ -1,10 +1,11 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
-import { updateAsset } from '@/lib/actions/assets';
+import { createAsset, updateAsset } from '@/lib/actions/assets';
 import { useRouter } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import SerenityAnalysisPanel, { type SerenityAnalysisMessage } from '@/components/widgets/SerenityAnalysisPanel';
+import { DEFAULT_BROKER_CASH_ASSET_NAME } from '@/lib/asset-form';
 import {
   DEFAULT_FINANCE_AI_CONFIG,
   FINANCE_AI_CONFIG_STORAGE_KEY,
@@ -95,6 +96,98 @@ function CostCell({ stock }: { stock: Stock }) {
   );
 }
 
+function IdleCashInlineEditor({
+  asset,
+  onSaved,
+  onCancel,
+  onError,
+}: {
+  asset: Stock | null;
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+  onError: (message: string) => void;
+}) {
+  const currency = asset?.currency || DEFAULT_STOCK_CURRENCY;
+  const initialBalance = asset ? (Number.parseFloat(asset.currentValue || asset.balance || '0') || 0) : 0;
+  const [value, setValue] = useState(initialBalance > 0 ? String(initialBalance) : '');
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (saving) return;
+    const trimmed = value.trim();
+    const num = trimmed === '' ? 0 : Number.parseFloat(trimmed);
+    if (!Number.isFinite(num) || num < 0) {
+      onError('请输入大于等于 0 的金额');
+      return;
+    }
+
+    onError('');
+    if (!asset && num === 0) {
+      onCancel();
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = asset
+        ? await updateAsset(asset.id, { balance: num.toString() })
+        : await createAsset({
+            name: DEFAULT_BROKER_CASH_ASSET_NAME,
+            category: 'stock',
+            balance: num.toString(),
+            currency: DEFAULT_STOCK_CURRENCY,
+          });
+      if (!result.success) {
+        if (result.error?.includes('会话密钥')) {
+          window.location.href = '/login';
+          return;
+        }
+        onError(result.error || '保存闲置现金失败');
+        return;
+      }
+      await onSaved();
+      onCancel();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="text-xs text-ledger-muted">{currencySymbol[currency] || currency}</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') void save();
+          if (e.key === 'Escape') onCancel();
+        }}
+        className="w-28 rounded-md bg-ledger-bg border border-ledger-accent px-2 py-0.5 text-xs text-[var(--color-text-primary)] focus:outline-none"
+        placeholder="0.00"
+        autoFocus
+      />
+      <button
+        type="button"
+        onClick={() => void save()}
+        disabled={saving}
+        className="text-xs text-green-400 hover:text-green-300 disabled:opacity-50"
+      >
+        {saving ? '...' : '✓'}
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={saving}
+        className="text-xs text-ledger-muted hover:text-[var(--color-text-primary)]"
+      >
+        ✕
+      </button>
+    </span>
+  );
+}
+
 function readStoredAiConfig(): FinanceAiConfig {
   if (typeof window === 'undefined') return DEFAULT_FINANCE_AI_CONFIG;
 
@@ -123,8 +216,11 @@ export default function StockTable({
   forexRates?: StockForexRates;
   pricesStale?: boolean;
 }) {
+  const router = useRouter();
+  const { mutate } = useSWRConfig();
   const {
     marketStocks,
+    idleCashAssets,
     holdings,
     totalValueCny,
     totalCostCny,
@@ -135,12 +231,21 @@ export default function StockTable({
     toCny,
   } = summarizeStockHoldings(stocks, forexRates);
 
+  const [editingSingleCash, setEditingSingleCash] = useState(false);
+  const [multiCashOpen, setMultiCashOpen] = useState(false);
+  const [editingCashId, setEditingCashId] = useState<string | null>(null);
+  const [cashError, setCashError] = useState('');
   const [aiConfig, setAiConfig] = useState<FinanceAiConfig>(() => readStoredAiConfig());
   const [aiOpen, setAiOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiMessages, setAiMessages] = useState<SerenityAnalysisMessage[]>([]);
   const [aiDraft, setAiDraft] = useState('');
   const [aiStatus, setAiStatus] = useState('');
+
+  async function refreshAssetsAfterCashSave() {
+    await mutate('assets');
+    router.refresh();
+  }
 
   const aiProviderLabel = FINANCE_AI_PROVIDER_PRESETS[aiConfig.provider as keyof typeof FINANCE_AI_PROVIDER_PRESETS]?.label ?? '自定义模型';
 
@@ -262,14 +367,41 @@ export default function StockTable({
           </span>
           <span className="text-ledger-muted/30">|</span>
           <span className="text-ledger-muted">市值 <span className="text-ledger-success font-medium">{fmt(totalValueCny, 'CNY')}</span></span>
-          {idleCashCny !== null && (
-            <>
-              <span className="text-ledger-muted/30">|</span>
-              <span className="text-ledger-muted">
-                闲置现金 <span className="text-[var(--color-text-primary)] font-medium">{fmt(idleCashCny, 'CNY')}</span>
-              </span>
-            </>
-          )}
+          <span className="text-ledger-muted/30">|</span>
+          <span className="text-ledger-muted inline-flex items-center gap-1">
+            闲置现金
+            {idleCashAssets.length <= 1 ? (
+              editingSingleCash ? (
+                <IdleCashInlineEditor
+                  asset={idleCashAssets[0] ?? null}
+                  onSaved={refreshAssetsAfterCashSave}
+                  onCancel={() => { setEditingSingleCash(false); setCashError(''); }}
+                  onError={setCashError}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => { setCashError(''); setEditingSingleCash(true); }}
+                  className="text-[var(--color-text-primary)] font-medium cursor-pointer hover:text-ledger-accent border-b border-dashed border-ledger-muted/40"
+                  title={idleCashAssets[0]
+                    ? `点击修改「${idleCashAssets[0].name}」（同步资产管理）`
+                    : '点击设置股票账户闲置现金（将自动存入资产管理并多端同步）'}
+                >
+                  {fmt(idleCashCny ?? 0, 'CNY')}
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setCashError(''); setMultiCashOpen((prev) => !prev); }}
+                className="text-[var(--color-text-primary)] font-medium cursor-pointer hover:text-ledger-accent border-b border-dashed border-ledger-muted/40"
+                title="点击分别编辑各证券账户闲置现金"
+              >
+                {fmt(idleCashCny ?? 0, 'CNY')}
+                <span className="ml-1 text-xs font-normal text-ledger-muted">({idleCashAssets.length}户)</span>
+              </button>
+            )}
+          </span>
           <span className="text-ledger-muted/30">|</span>
           <span className="text-ledger-muted">浮动盈亏 <span className={`font-medium ${totalPnlCny >= 0 ? 'text-green-400' : 'text-red-400'}`}>{totalPnlCny >= 0 ? '+' : ''}{fmt(totalPnlCny, 'CNY')} ({totalPnlRate >= 0 ? '+' : ''}{totalPnlRate.toFixed(2)}%)</span></span>
         </div>
@@ -283,6 +415,56 @@ export default function StockTable({
           {aiLoading ? '分析中...' : aiMessages.length > 0 ? '重新分析' : 'Serenity AI 分析'}
         </button>
       </div>
+      {cashError && (
+        <div className="mb-3 flex items-center justify-between rounded-lg bg-red-500/10 px-3 py-2 text-xs text-ledger-danger">
+          <span>{cashError}</span>
+          <button type="button" onClick={() => setCashError('')} className="text-ledger-muted hover:text-[var(--color-text-primary)]">✕</button>
+        </div>
+      )}
+      {multiCashOpen && idleCashAssets.length > 1 && (
+        <div className="mb-3 rounded-lg border border-ledger-primary/15 bg-ledger-bg/50 p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between text-ledger-muted">
+            <span>证券账户闲置现金明细（修改将直接同步至资产管理）</span>
+            <button
+              type="button"
+              onClick={() => { setMultiCashOpen(false); setEditingCashId(null); }}
+              className="hover:text-[var(--color-text-primary)]"
+            >
+              收起
+            </button>
+          </div>
+          {idleCashAssets.map((cashAsset) => {
+            const cashCurrency = cashAsset.currency || DEFAULT_STOCK_CURRENCY;
+            const rawBalance = Number.parseFloat(cashAsset.currentValue || cashAsset.balance || '0') || 0;
+            const isEditingThis = editingCashId === cashAsset.id;
+            return (
+              <div key={cashAsset.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-ledger-surface px-2.5 py-1.5">
+                <span className="font-medium text-[var(--color-text-primary)]">{cashAsset.name}</span>
+                {isEditingThis ? (
+                  <IdleCashInlineEditor
+                    asset={cashAsset}
+                    onSaved={refreshAssetsAfterCashSave}
+                    onCancel={() => { setEditingCashId(null); setCashError(''); }}
+                    onError={setCashError}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => { setCashError(''); setEditingCashId(cashAsset.id); }}
+                    className="font-medium text-[var(--color-text-primary)] hover:text-ledger-accent border-b border-dashed border-ledger-muted/40"
+                    title={`点击修改「${cashAsset.name}」余额`}
+                  >
+                    {fmt(rawBalance, cashCurrency)}
+                    {cashCurrency !== 'CNY' && (
+                      <span className="ml-1 font-normal text-ledger-muted">≈ {fmt(toCny(rawBalance, cashCurrency), 'CNY')}</span>
+                    )}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {aiOpen && (
         <SerenityAnalysisPanel
           providerLabel={aiProviderLabel}

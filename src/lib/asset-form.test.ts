@@ -79,3 +79,23 @@ test('buildCreateAssetPayload calculates straight-line depreciated balance for f
   assert.equal(payload.costPrice, '200000');
   assert.equal(payload.scrapValue, '40000');
 });
+
+test('buildCreateAssetPayload maps stock_cash subtype to unquoted stock asset with balance and currency', () => {
+  const payload = buildCreateAssetPayload({
+    group: 'security',
+    name: '  美股券商可用现金 ',
+    category: 'stock_cash',
+    currency: 'USD',
+    balance: '3200',
+    market: 'us',
+    stockCode: 'IGNORED',
+    quantity: '10',
+  });
+
+  assert.deepEqual(payload, {
+    name: '美股券商可用现金',
+    category: 'stock',
+    currency: 'USD',
+    balance: '3200',
+  });
+});

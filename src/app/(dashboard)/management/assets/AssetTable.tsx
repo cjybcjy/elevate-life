@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { isQuotedStockAsset } from '@/lib/stock-summary';
 
 const categoryLabel: Record<string, string> = {
   real_estate: '房产', cash: '现金', current_deposit: '银行活期', provident_fund: '公积金账户', pension: '养老账户',
@@ -54,7 +55,9 @@ export function AssetTable({
               : parseFloat(asset.costPrice || '0');
             const pnl = marketValue - costBasis;
             const pnlPct = costBasis > 0 ? (pnl / costBasis * 100) : 0;
-            const isMarketPriced = ['gold_physical', 'gold_paper', 'stock', 'fund'].includes(asset.category);
+            const isBrokerCash = asset.category === 'stock' && !isQuotedStockAsset(asset);
+            const isQuotedSecurity = (asset.category === 'stock' || asset.category === 'fund') && isQuotedStockAsset(asset);
+            const isMarketPriced = !isBrokerCash && ['gold_physical', 'gold_paper', 'stock', 'fund'].includes(asset.category);
             const fundPricePending = asset.category === 'fund' && asset.unitPrice == null;
             const unitPriceFormat = {
               minimumFractionDigits: 2,
@@ -74,7 +77,7 @@ export function AssetTable({
                     <div className="text-xs text-ledger-danger">定投待补记：{asset.fundReconciliationError}</div>
                   )}
                 </td>
-                <td className="px-4 py-3 text-ledger-muted">{categoryLabel[asset.category] || asset.category}</td>
+                <td className="px-4 py-3 text-ledger-muted">{isBrokerCash ? '证券闲置现金' : (categoryLabel[asset.category] || asset.category)}</td>
                 <td className="px-4 py-3 text-ledger-muted">{asset.market ? (marketLabel[asset.market] || asset.market) : '-'}</td>
                 <td className="px-4 py-3 text-ledger-muted font-mono">{asset.stockCode || '-'}</td>
                 <td className="px-4 py-3 text-right" style={{ color: 'var(--color-text-primary)' }}>{asset.quantity ?? '-'}</td>
@@ -124,7 +127,7 @@ export function AssetTable({
                           <label className="block text-xs text-ledger-muted mb-1">名称</label>
                           <input name="name" defaultValue={asset.name} className="rounded-md bg-ledger-surface border border-ledger-bg px-2 py-1.5 text-xs focus:outline-none focus:border-ledger-accent w-24" />
                         </div>
-                        {!managedFund && ['gold_physical', 'gold_paper', 'stock', 'fund'].includes(asset.category) && (
+                        {!managedFund && !isBrokerCash && ['gold_physical', 'gold_paper', 'stock', 'fund'].includes(asset.category) && (
                           <>
                             <div>
                               <label className="block text-xs text-ledger-muted mb-1">数量</label>
@@ -136,7 +139,7 @@ export function AssetTable({
                             </div>
                           </>
                         )}
-                        {asset.category === 'stock' || asset.category === 'fund' ? (
+                        {isQuotedSecurity ? (
                           <>
                             <div>
                               <label className="block text-xs text-ledger-muted mb-1">市场</label>
@@ -158,7 +161,7 @@ export function AssetTable({
                             <input name="balance" type="text" inputMode="decimal" defaultValue={parseFloat(asset.balance || '0')} className="rounded-md bg-ledger-surface border border-ledger-bg px-2 py-1.5 text-xs focus:outline-none focus:border-ledger-accent w-28" />
                           </div>
                         )}
-                        {!managedFund && <div>
+                        {!managedFund && !isBrokerCash && <div>
                           <label className="flex items-center gap-2 text-sm text-ledger-muted cursor-pointer">
                             <input
                               type="checkbox"

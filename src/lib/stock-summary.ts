@@ -30,6 +30,7 @@ export const FALLBACK_STOCK_FOREX_RATES = {
 
 export interface StockHoldingsSummary {
   marketStocks: StockSummaryAsset[];
+  idleCashAssets: StockSummaryAsset[];
   holdings: SerenityStockHolding[];
   totalValueCny: number;
   totalCostCny: number;
@@ -119,6 +120,7 @@ export function summarizeStockHoldings(
 
   return {
     marketStocks,
+    idleCashAssets: unquotedStockAssets,
     holdings,
     totalValueCny,
     totalCostCny,

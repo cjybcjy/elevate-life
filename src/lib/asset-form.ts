@@ -33,12 +33,13 @@ export const ASSET_TYPE_GROUPS: readonly AssetTypeGroupConfig[] = [
   {
     id: 'security',
     label: '📈 股票 / 基金',
-    shortDesc: '自动抓取行情或场外基金净值',
+    shortDesc: '支持行情持仓、场外基金净值与证券账户闲置现金',
     defaultCategory: 'stock',
-    namePlaceholder: '如：贵州茅台 / 沪深300联接 / AAPL',
+    namePlaceholder: '如：贵州茅台 / 沪深300联接 / 券商可用现金',
     categories: [
       { value: 'stock', label: '📈 股票' },
       { value: 'fund', label: '📊 基金' },
+      { value: 'stock_cash', label: '💵 证券账户闲置现金' },
     ],
   },
   {
@@ -78,6 +79,13 @@ export const SECURITY_MARKET_OPTIONS = {
     { value: 'us', label: '美股 ETF' },
   ],
 } as const;
+
+export const BROKER_CASH_FORM_CATEGORY = 'stock_cash';
+export const DEFAULT_BROKER_CASH_ASSET_NAME = '股票账户闲置现金';
+
+export function isBrokerCashFormCategory(category: string): boolean {
+  return category === BROKER_CASH_FORM_CATEGORY;
+}
 
 export function getAssetTypeGroupConfig(group: AssetTypeGroup): AssetTypeGroupConfig {
   return ASSET_TYPE_GROUPS.find((item) => item.id === group) ?? ASSET_TYPE_GROUPS[0];
@@ -138,6 +146,15 @@ export function buildCreateAssetPayload(
   const currency = draft.currency || 'CNY';
 
   if (draft.group === 'security') {
+    if (isBrokerCashFormCategory(category)) {
+      return {
+        name,
+        category: 'stock',
+        currency,
+        balance: draft.balance?.trim() || '0',
+      };
+    }
+
     const market = draft.market || getDefaultMarketForSecurityCategory(category);
     return {
       name,

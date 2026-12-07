@@ -22,6 +22,7 @@ import {
   getDefaultCurrencyForMarket,
   getDefaultMarketForSecurityCategory,
   getSecurityMarketOptions,
+  isBrokerCashFormCategory,
   type AssetTypeGroup,
 } from '@/lib/asset-form';
 
@@ -149,6 +150,7 @@ export default function AssetManager() {
   const [showDepreciation, setShowDepreciation] = useState(false);
 
   const activeGroupConfig = getAssetTypeGroupConfig(assetGroup);
+  const isBrokerCash = assetGroup === 'security' && isBrokerCashFormCategory(category);
   const securityMarketOptions = getSecurityMarketOptions(category);
 
   function selectAssetGroup(nextGroup: AssetTypeGroup) {
@@ -169,9 +171,14 @@ export default function AssetManager() {
   function handleCategoryChange(nextCategory: string) {
     setCategory(nextCategory);
     if (assetGroup === 'security') {
-      const nextMarket = getDefaultMarketForSecurityCategory(nextCategory);
-      setMarket(nextMarket);
-      setCurrency(getDefaultCurrencyForMarket(nextMarket));
+      if (isBrokerCashFormCategory(nextCategory)) {
+        setShowAdvanced(false);
+        setCurrency('CNY');
+      } else {
+        const nextMarket = getDefaultMarketForSecurityCategory(nextCategory);
+        setMarket(nextMarket);
+        setCurrency(getDefaultCurrencyForMarket(nextMarket));
+      }
     }
   }
 
@@ -206,7 +213,9 @@ export default function AssetManager() {
       };
   const namePlaceholder = assetFocus === 'liquidity' && assetGroup === 'cash_deposit'
     ? '如：家庭备用金 / 招行活期'
-    : activeGroupConfig.namePlaceholder;
+    : isBrokerCash
+      ? '如：华泰证券可用现金 / 富途美元现金'
+      : activeGroupConfig.namePlaceholder;
 
   async function handleCreate(formData: FormData) {
     setError('');
@@ -439,7 +448,26 @@ export default function AssetManager() {
             </div>
           )}
 
-          {assetGroup === 'security' && (
+          {assetGroup === 'security' && isBrokerCash && (
+            <>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  当前可用现金 <span className="text-ledger-danger">*</span>
+                </label>
+                <input
+                  name="balance"
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  className="w-40 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                  placeholder="0.00"
+                />
+              </div>
+              <AssetCurrencySelect value={currency} onChange={setCurrency} />
+            </>
+          )}
+
+          {assetGroup === 'security' && !isBrokerCash && (
             <>
               <div>
                 <label className="block text-xs text-ledger-muted mb-1">
@@ -534,13 +562,15 @@ export default function AssetManager() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((prev) => !prev)}
-            className="h-10 rounded-md border border-ledger-bg bg-ledger-bg px-3 text-xs text-ledger-muted hover:text-ledger-text transition-colors"
-          >
-            {showAdvanced ? '收起更多选项 ▴' : '更多选项 ▾'}
-          </button>
+          {!isBrokerCash && (
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((prev) => !prev)}
+              className="h-10 rounded-md border border-ledger-bg bg-ledger-bg px-3 text-xs text-ledger-muted hover:text-ledger-text transition-colors"
+            >
+              {showAdvanced ? '收起更多选项 ▴' : '更多选项 ▾'}
+            </button>
+          )}
 
           <button
             type="submit"
@@ -551,7 +581,7 @@ export default function AssetManager() {
           </button>
         </div>
 
-        {showAdvanced && (
+        {showAdvanced && !isBrokerCash && (
           <div className="flex flex-wrap items-end gap-3 border-t border-ledger-bg pt-3">
             {(assetGroup === 'security' || assetGroup === 'gold') && (
               <div>

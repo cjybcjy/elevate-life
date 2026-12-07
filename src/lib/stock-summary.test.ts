@@ -95,6 +95,8 @@ test('summarizeStockHoldings ignores zero-balance unquoted stock assets for idle
     },
   ]);
 
+  assert.equal(summary.idleCashAssets.length, 1);
+  assert.equal(summary.idleCashAssets[0]?.id, 'cash-empty');
   assert.equal(summary.idleCashCny, null);
   assert.equal(summary.accountTotalCny, null);
 });
