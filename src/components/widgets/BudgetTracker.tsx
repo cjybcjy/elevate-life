@@ -336,7 +336,7 @@ export default function BudgetTracker({
                       ))}
                     </select>
                     <button type="button" onClick={() => handleUpdateTx(tx.id)} className="hidden text-xs text-green-400 hover:text-green-300 md:inline">保存</button>
-                    <button type="button" onClick={() => setEditingTxId(null)} className="hidden text-xs text-ledger-muted hover:text-white md:inline">取消</button>
+                    <button type="button" onClick={() => setEditingTxId(null)} className="hidden text-xs text-ledger-muted hover:text-[var(--color-text-primary)] md:inline">取消</button>
                   </div>
                 ) : (
                   <div className="grid grid-cols-[3.5rem_4.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded bg-ledger-surface/30 px-2 py-1 text-xs sm:grid-cols-[4rem_5rem_6rem_minmax(0,1fr)_auto]">
@@ -349,7 +349,7 @@ export default function BudgetTracker({
                     </span>
                     <span className="col-span-4 min-w-0 truncate text-ledger-muted sm:col-span-1">{tx.description || '--'}</span>
                     <span className="col-start-4 row-start-1 inline-flex shrink-0 items-center gap-1 sm:col-start-5">
-                      <button type="button" onClick={() => startEdit(tx)} className="min-h-11 rounded-lg px-2 text-ledger-muted hover:text-white md:min-h-0 md:rounded-none md:px-0">编辑</button>
+                      <button type="button" onClick={() => startEdit(tx)} className="min-h-11 rounded-lg px-2 text-ledger-muted hover:text-[var(--color-text-primary)] md:min-h-0 md:rounded-none md:px-0">编辑</button>
                       <button type="button" onClick={() => handleDeleteTx(tx.id)} className="min-h-11 rounded-lg px-2 text-ledger-danger hover:underline md:min-h-0 md:rounded-none md:px-0">删除</button>
                     </span>
                   </div>
@@ -401,7 +401,7 @@ export default function BudgetTracker({
       {error && (
         <div className="mb-3 flex items-center justify-between rounded-lg bg-red-500/10 px-3 py-2 text-xs text-ledger-danger">
           <span>{error}</span>
-          <button onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button onClick={() => setError('')} className="text-ledger-muted hover:text-[var(--color-text-primary)]">✕</button>
         </div>
       )}
 

@@ -480,7 +480,7 @@ export default function BudgetManager({ currentDate }: { currentDate: string }) 
       {error && (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-red-500/10 px-4 py-3 text-sm text-ledger-danger">
           <span>{error}</span>
-          <button onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button onClick={() => setError('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       )}
 
@@ -524,7 +524,7 @@ export default function BudgetManager({ currentDate }: { currentDate: string }) 
       <form
         id="budget-form"
         action={handleCreate}
-        className="mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
       >
         <div>
           <label className="block text-xs text-ledger-muted mb-1">名称</label>
@@ -735,7 +735,7 @@ export default function BudgetManager({ currentDate }: { currentDate: string }) 
                         aria-expanded={editingId === budget.id}
                         aria-controls={`desktop-${budget.id}-edit-editor`}
                         onClick={() => toggleEditEditor(budget)}
-                        className="text-xs px-2 py-0.5 rounded bg-ledger-bg text-ledger-muted hover:text-white"
+                        className="text-xs px-2 py-0.5 rounded bg-ledger-bg text-ledger-muted hover:text-ledger-text"
                       >
                         {editingId === budget.id ? '取消' : '编辑'}
                       </button>

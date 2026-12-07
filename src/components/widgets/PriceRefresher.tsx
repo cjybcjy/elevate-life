@@ -60,7 +60,7 @@ export function PriceRefresher({ pricesStale }: { pricesStale: boolean }) {
         type="button"
         onClick={doRefresh}
         disabled={refreshing}
-        className="px-3 py-1.5 text-xs bg-ledger-bg border border-ledger-primary/20 rounded-lg text-ledger-muted hover:text-white transition-colors disabled:opacity-50 flex items-center gap-2"
+        className="px-3 py-1.5 text-xs bg-ledger-bg border border-ledger-primary/20 rounded-lg text-ledger-muted hover:text-[var(--color-text-primary)] transition-colors disabled:opacity-50 flex items-center gap-2"
       >
         <span className={`inline-block w-3.5 h-3.5 border-2 border-ledger-muted border-t-transparent rounded-full ${refreshing ? 'animate-spin' : 'hidden'}`} />
         {refreshing ? '更新中…' : pricesStale ? '更新过期价格' : '刷新价格'}

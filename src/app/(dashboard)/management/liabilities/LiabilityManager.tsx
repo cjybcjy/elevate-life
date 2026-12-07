@@ -40,6 +40,9 @@ const paymentMethodLabel: Record<string, string> = {
   revolving_credit: '循环额度（随借随还）',
 };
 
+const createControlClass =
+  'h-10 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm text-ledger-text placeholder-ledger-muted focus:outline-none focus:border-ledger-accent';
+
 const EMPTY_TRANSACTIONS: any[] = [];
 const EMPTY_ASSETS: any[] = [];
 const EMPTY_LIABILITIES: Liability[] = [];
@@ -310,19 +313,19 @@ export default function LiabilityManager() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold text-white">负债管理</h1>
+      <h1 className="mb-6 text-2xl font-bold text-ledger-text">负债管理</h1>
 
       {error && (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-red-500/10 px-4 py-3 text-sm text-ledger-danger">
           <span>{error}</span>
-          <button onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button onClick={() => setError('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       )}
 
       {movementMsg && (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-green-500/10 px-4 py-3 text-sm text-green-400">
           <span>{movementMsg}</span>
-          <button onClick={() => setMovementMsg('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button onClick={() => setMovementMsg('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       )}
 
@@ -339,14 +342,14 @@ export default function LiabilityManager() {
       <form
         id="create-form"
         action={handleCreate}
-        className="mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
       >
         <div>
           <label className="block text-xs text-ledger-muted mb-1">名称</label>
           <input
             name="name"
             required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
             placeholder="负债名称"
           />
         </div>
@@ -355,7 +358,7 @@ export default function LiabilityManager() {
           <select
             name="category"
             required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
           >
             <option value="">选择分类</option>
             <option value="mortgage">🏠 房贷</option>
@@ -374,7 +377,7 @@ export default function LiabilityManager() {
             type="text"
             inputMode="decimal"
             required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
             placeholder="0.00"
           />
         </div>
@@ -384,7 +387,7 @@ export default function LiabilityManager() {
             name="currentBalance"
             type="text"
             inputMode="decimal"
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
             placeholder="循环额度留空为 0"
           />
         </div>
@@ -395,7 +398,7 @@ export default function LiabilityManager() {
             type="text"
             inputMode="decimal"
             required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
             placeholder="0.05"
           />
         </div>
@@ -406,7 +409,7 @@ export default function LiabilityManager() {
             type="text"
             inputMode="numeric"
             required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
             placeholder="12"
           />
         </div>
@@ -416,14 +419,14 @@ export default function LiabilityManager() {
             name="startDate"
             type="date"
             required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
           />
         </div>
         <div>
           <label className="block text-xs text-ledger-muted mb-1">还款方式</label>
           <select
             name="paymentMethod"
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
+            className={createControlClass}
           >
             <option value="equal_interest">等额本息</option>
             <option value="equal_principal">等额本金</option>
@@ -434,7 +437,7 @@ export default function LiabilityManager() {
         <button
           type="submit"
           disabled={loading}
-          className="rounded-md bg-ledger-accent text-[var(--color-text-inverse)] px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="h-10 rounded-md bg-ledger-accent text-[var(--color-text-inverse)] px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
         >
           {loading ? '创建中...' : '创建'}
         </button>
@@ -545,7 +548,7 @@ export default function LiabilityManager() {
                         className={`inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm md:min-h-0 md:rounded md:px-2 md:py-1 md:text-xs ${
                           isExpanded
                             ? 'bg-ledger-accent/20 text-ledger-accent'
-                            : 'bg-ledger-bg text-ledger-muted hover:text-white'
+                            : 'bg-ledger-bg text-ledger-muted hover:text-ledger-text'
                         }`}
                       >
                         {isExpanded ? '收起' : '还款'}
@@ -569,7 +572,7 @@ export default function LiabilityManager() {
                           className={`inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm disabled:opacity-40 md:min-h-0 md:rounded md:px-2 md:py-1 md:text-xs ${
                             isDrawExpanded
                               ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-ledger-bg text-ledger-muted hover:text-white'
+                              : 'bg-ledger-bg text-ledger-muted hover:text-ledger-text'
                           }`}
                         >
                           {availableVal <= 0 ? '额度已用完' : isDrawExpanded ? '收起' : '借入'}
@@ -585,7 +588,7 @@ export default function LiabilityManager() {
                         className={`inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm md:min-h-0 md:rounded md:px-2 md:py-1 md:text-xs ${
                           isHistoryOpen
                             ? 'bg-blue-900/30 text-blue-400'
-                            : 'bg-ledger-bg text-ledger-muted hover:text-white'
+                            : 'bg-ledger-bg text-ledger-muted hover:text-ledger-text'
                         }`}
                       >
                         {isHistoryOpen ? '收起' : `流水(${historyCount})`}
@@ -596,7 +599,7 @@ export default function LiabilityManager() {
                         className={`inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm md:min-h-0 md:rounded md:px-2 md:py-1 md:text-xs ${
                           isEditOpen
                             ? 'bg-ledger-accent/20 text-ledger-accent'
-                            : 'bg-ledger-bg text-ledger-muted hover:text-white'
+                            : 'bg-ledger-bg text-ledger-muted hover:text-ledger-text'
                         }`}
                       >
                         {isEditOpen ? '取消编辑' : '编辑'}
@@ -903,7 +906,7 @@ export default function LiabilityManager() {
                                     <button
                                       type="button"
                                       onClick={() => editingRepayId === t.id ? setEditingRepayId(null) : startEditRepay(t)}
-                                      className="min-h-11 rounded-lg bg-ledger-bg px-3 text-ledger-muted hover:text-white md:min-h-0 md:bg-transparent md:px-0"
+                                      className="min-h-11 rounded-lg bg-ledger-bg px-3 text-ledger-muted hover:text-ledger-text md:min-h-0 md:bg-transparent md:px-0"
                                     >
                                       {editingRepayId === t.id ? '收起编辑' : '编辑'}
                                     </button>

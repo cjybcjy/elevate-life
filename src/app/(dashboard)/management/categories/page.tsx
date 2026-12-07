@@ -46,12 +46,12 @@ export default async function CategoryManagementPage() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold text-white">分类管理</h1>
+      <h1 className="mb-6 text-2xl font-bold text-ledger-text">分类管理</h1>
 
       {/* Create form */}
       <form
         action={handleCreate}
-        className="mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
       >
         <div>
           <label className="block text-xs text-ledger-muted mb-1">名称</label>
@@ -106,7 +106,7 @@ export default async function CategoryManagementPage() {
         </div>
         <button
           type="submit"
-          className="rounded-md bg-ledger-accent px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
+          className="rounded-md bg-ledger-accent px-4 py-2 text-sm font-medium text-[var(--color-text-inverse)] hover:opacity-90 transition-opacity"
         >
           创建
         </button>

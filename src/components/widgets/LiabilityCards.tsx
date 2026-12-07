@@ -711,7 +711,7 @@ function CollapsibleLiabilityCard({
         <button
           type="button"
           onClick={() => setShowHistory(!showHistory)}
-          className="text-ledger-muted hover:text-white transition-colors flex flex-col items-start leading-tight"
+          className="text-ledger-muted hover:text-[var(--color-text-primary)] transition-colors flex flex-col items-start leading-tight"
         >
           <span className="inline-flex items-center gap-0.5">
             <span>{showHistory ? '▾' : '▸'}</span>

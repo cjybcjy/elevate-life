@@ -154,7 +154,7 @@ export default function GoalManager() {
       {error && (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-red-500/10 px-4 py-3 text-sm text-ledger-danger">
           <span>{error}</span>
-          <button type="button" onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button type="button" onClick={() => setError('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       )}
 
@@ -167,7 +167,7 @@ export default function GoalManager() {
       <form
         id="goal-form"
         action={handleCreate}
-        className="mb-8 flex flex-wrap items-end gap-3 rounded-xl bg-ledger-surface p-4"
+        className="management-create-form mb-8 flex flex-wrap items-end gap-3 rounded-xl bg-ledger-surface p-4"
       >
         <div>
           <label className="mb-1 block text-xs text-ledger-muted">名称</label>

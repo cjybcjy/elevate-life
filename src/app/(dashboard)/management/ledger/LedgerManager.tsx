@@ -668,7 +668,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
       {error && (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-red-500/10 px-4 py-3 text-sm text-ledger-danger">
           <span>{error}</span>
-          <button onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button onClick={() => setError('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       )}
 
@@ -683,7 +683,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
                   <button
                     type="button"
                     onClick={() => applyTemplate(t)}
-                    className="px-2.5 py-1 text-xs rounded-full bg-ledger-surface border border-ledger-primary/20 text-ledger-muted hover:text-white hover:border-ledger-accent transition-colors"
+                    className="px-2.5 py-1 text-xs rounded-full bg-ledger-surface border border-ledger-primary/20 text-ledger-muted hover:text-ledger-text hover:border-ledger-accent transition-colors"
                     title={`${typeLabel(t.type)} ¥${t.amount}${t.description ? ` - ${t.description}` : ''}`}
                   >
                     {t.name}
@@ -733,7 +733,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
             id="create-form"
             data-ledger-create-form="true"
             action={handleCreate}
-            className="mb-4 hidden items-end gap-3 rounded-xl bg-ledger-surface p-4 md:flex md:flex-wrap"
+            className="management-create-form mb-4 hidden items-end gap-3 rounded-xl bg-ledger-surface p-4 md:flex md:flex-wrap"
           >
             <div className="min-w-0 w-full md:w-auto">
               <label className="block text-xs text-ledger-muted mb-1">类型</label>
@@ -866,7 +866,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
               <button
                 type="button"
                 onClick={() => setShowTemplateSave(!showTemplateSave)}
-                className="rounded-md bg-ledger-bg border border-ledger-primary/20 px-3 py-2 text-xs text-ledger-muted hover:text-white transition-colors"
+                className="h-10 rounded-md bg-ledger-bg border border-ledger-primary/20 px-3 py-2 text-xs text-ledger-muted hover:text-ledger-text transition-colors"
                 title="保存为模板"
               >
                 📋
@@ -896,7 +896,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
               <button
                 type="button"
                 onClick={() => { setShowTemplateSave(false); setTemplateName(''); }}
-                className="text-ledger-muted hover:text-white text-xs"
+                className="text-ledger-muted hover:text-ledger-text text-xs"
               >
                 取消
               </button>
@@ -911,7 +911,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
               className={`text-xs px-3 py-1.5 rounded-md border transition-colors ${
                 showReconciliation
                   ? 'bg-ledger-accent/20 border-ledger-accent text-ledger-accent'
-                  : 'bg-ledger-surface border-ledger-primary/20 text-ledger-muted hover:text-white'
+                  : 'bg-ledger-surface border-ledger-primary/20 text-ledger-muted hover:text-ledger-text'
               }`}
             >
               🔍 对账模式
@@ -975,7 +975,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
                         <button
                           type="button"
                           onClick={() => toggleReconciled(t.id, t.reconciled)}
-                          className={`text-xs ml-auto px-2 py-0.5 rounded ${t.reconciled ? 'bg-green-900/30 text-green-400' : 'bg-ledger-bg text-ledger-muted hover:text-white'}`}
+                          className={`text-xs ml-auto px-2 py-0.5 rounded ${t.reconciled ? 'bg-green-900/30 text-green-400' : 'bg-ledger-bg text-ledger-muted hover:text-ledger-text'}`}
                         >
                           {t.reconciled ? '✅ 已对账' : '标记对账'}
                         </button>
@@ -1006,7 +1006,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
                   className={`text-xs px-3 py-1.5 rounded-md border transition-colors ${
                     showNeedsSourceOnly
                       ? 'bg-ledger-accent/20 border-ledger-accent text-ledger-accent'
-                      : 'bg-ledger-bg border-ledger-bg text-ledger-muted hover:text-white'
+                      : 'bg-ledger-bg border-ledger-bg text-ledger-muted hover:text-ledger-text'
                   }`}
                 >
                   只看待补来源
@@ -1014,7 +1014,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
                 {showNeedsSourceOnly && (
                   <Link
                     href="/management/ledger"
-                    className="text-xs px-3 py-1.5 rounded-md border border-ledger-bg bg-ledger-bg text-ledger-muted hover:text-white"
+                    className="text-xs px-3 py-1.5 rounded-md border border-ledger-bg bg-ledger-bg text-ledger-muted hover:text-ledger-text"
                   >
                     显示全部流水
                   </Link>
@@ -1184,7 +1184,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
                         <button
                           type="button"
                           onClick={() => editingTxId === t.id ? setEditingTxId(null) : startEditTx(t)}
-                          className="text-xs px-2 py-0.5 rounded bg-ledger-bg text-ledger-muted hover:text-white"
+                          className="text-xs px-2 py-0.5 rounded bg-ledger-bg text-ledger-muted hover:text-ledger-text"
                         >
                           {editingTxId === t.id ? '取消' : '编辑'}
                         </button>
@@ -1332,7 +1332,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
           <form
             id="recurring-form"
             action={handleCreateRecurring}
-            className="mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+            className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
           >
             <div>
               <label className="block text-xs text-ledger-muted mb-1">名称</label>
@@ -1654,7 +1654,7 @@ export default function LedgerManager({ view = 'transactions' }: { view?: Ledger
                         <button
                           type="button"
                           onClick={() => editingRecurringId === r.id ? setEditingRecurringId(null) : startEditRecurring(r)}
-                          className="text-xs px-2 py-0.5 rounded bg-ledger-bg text-ledger-muted hover:text-white"
+                          className="text-xs px-2 py-0.5 rounded bg-ledger-bg text-ledger-muted hover:text-ledger-text"
                         >
                           {editingRecurringId === r.id ? '取消' : '编辑'}
                         </button>

@@ -250,9 +250,9 @@ export default function FinancialAiChat({
                   style={{
                     border: '1px solid var(--color-border)',
                     borderRadius: 8,
-                    background: 'var(--color-container)',
+                    backgroundColor: 'var(--color-container)',
                     color: 'var(--color-text-primary)',
-                    padding: '7px 8px',
+                    padding: '7px 36px 7px 8px',
                     fontSize: 12,
                   }}
                 >
