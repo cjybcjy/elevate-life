@@ -19,13 +19,16 @@ test('mobile navigation keeps five primary actions in the approved order', () =>
   );
 });
 
-test('mobile more menu preserves every low-frequency route', () => {
+test('mobile more menu exposes every non-primary route from the shared navigation config', () => {
   assert.deepEqual(
     MOBILE_MORE_NAV_ITEMS.map((item) => item.href),
     [
-      '/management/recurring',
+      '/management/ledger',
       '/management/liabilities',
+      '/management/recurring',
       '/management/goals',
+      '/investment-cost',
+      '/possessions',
       '/management/categories',
       '/account/password',
     ],

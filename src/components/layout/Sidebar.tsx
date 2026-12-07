@@ -7,21 +7,9 @@ import { useRouter } from 'next/navigation';
 import BirdLogo from '@/components/common/BirdLogo';
 import NavigationPending from '@/components/layout/NavigationPending';
 import MobileNavigation from '@/components/layout/MobileNavigation';
+import { PASSWORD_ROUTE, SIDEBAR_NAV_GROUPS } from '@/lib/navigation-config';
 
-const navItems = [
-  { label: '仪表盘', href: '/', icon: '🏠' },
-  { label: '资产管理', href: '/management/assets', icon: '💰' },
-  { label: '负债管理', href: '/management/liabilities', icon: '📋' },
-  { label: '还债还是定投', href: '/investment-cost', icon: '🧮' },
-  { label: '流水管理', href: '/management/ledger', icon: '📝' },
-  { label: '周期交易', href: '/management/recurring', icon: '🗓️' },
-  { label: '预算管理', href: '/management/budget', icon: '📊' },
-  { label: '目标管理', href: '/management/goals', icon: '🎯' },
-  { label: '分类管理', href: '/management/categories', icon: '🏷️' },
-  { label: '我的物品', href: '/possessions', icon: '📦' },
-  { label: '我的', href: '/me', icon: '👤' },
-];
-const passwordHref = '/account/password';
+const passwordHref = PASSWORD_ROUTE.href;
 
 function isNavActive(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -73,52 +61,67 @@ export default function Sidebar() {
 
         {/* Navigation */}
         <nav style={{ flex: 1, padding: '12px 10px', overflowY: 'auto' }}>
-          {navItems.map(item => {
-            const isActive = isNavActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch
-                aria-current={isActive ? 'page' : undefined}
+          {SIDEBAR_NAV_GROUPS.map((group, groupIndex) => (
+            <div key={group.id} style={{ marginTop: groupIndex === 0 ? 0 : '14px' }}>
+              <div
                 style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '9px 12px',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: '14px',
-                  fontWeight: isActive ? 600 : 400,
-                  textDecoration: 'none',
-                  color: isActive
-                    ? 'var(--color-sidebar-active-text)'
-                    : 'var(--color-sidebar-text)',
-                  background: isActive
-                    ? 'var(--color-sidebar-active-bg)'
-                    : 'transparent',
-                  transition: 'all var(--transition-fast)',
-                  marginBottom: '2px',
-                }}
-                onMouseEnter={e => {
-                  if (!isActive) {
-                    e.currentTarget.style.background = 'var(--color-sidebar-hover-bg)';
-                    e.currentTarget.style.color = 'var(--color-text-primary)';
-                  }
-                }}
-                onMouseLeave={e => {
-                  if (!isActive) {
-                    e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.color = 'var(--color-sidebar-text)';
-                  }
+                  padding: '0 12px 6px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  letterSpacing: '0.06em',
+                  color: 'var(--color-text-subdued)',
                 }}
               >
-                <span style={{ fontSize: '16px' }}>{item.icon}</span>
-                {item.label}
-                <NavigationPending />
-              </Link>
-            );
-          })}
+                {group.label}
+              </div>
+              {group.items.map(item => {
+                const isActive = isNavActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch
+                    aria-current={isActive ? 'page' : undefined}
+                    style={{
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '8px 12px',
+                      borderRadius: 'var(--radius-md)',
+                      fontSize: '14px',
+                      fontWeight: isActive ? 600 : 400,
+                      textDecoration: 'none',
+                      color: isActive
+                        ? 'var(--color-sidebar-active-text)'
+                        : 'var(--color-sidebar-text)',
+                      background: isActive
+                        ? 'var(--color-sidebar-active-bg)'
+                        : 'transparent',
+                      transition: 'all var(--transition-fast)',
+                      marginBottom: '2px',
+                    }}
+                    onMouseEnter={e => {
+                      if (!isActive) {
+                        e.currentTarget.style.background = 'var(--color-sidebar-hover-bg)';
+                        e.currentTarget.style.color = 'var(--color-text-primary)';
+                      }
+                    }}
+                    onMouseLeave={e => {
+                      if (!isActive) {
+                        e.currentTarget.style.background = 'transparent';
+                        e.currentTarget.style.color = 'var(--color-sidebar-text)';
+                      }
+                    }}
+                  >
+                    <span style={{ fontSize: '16px' }}>{item.emoji}</span>
+                    {item.label}
+                    <NavigationPending />
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Bottom actions */}

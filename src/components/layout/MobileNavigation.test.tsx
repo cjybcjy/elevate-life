@@ -113,9 +113,12 @@ test('MobileNavigationView exposes all approved more-menu actions', () => {
 
   assert.match(markup, /role="dialog"/);
   assert.match(markup, /aria-label="更多功能菜单"/);
-  assert.match(markup, /周期交易/);
+  assert.match(markup, /流水管理/);
   assert.match(markup, /负债管理/);
+  assert.match(markup, /周期交易/);
   assert.match(markup, /目标管理/);
+  assert.match(markup, /还债还是定投/);
+  assert.match(markup, /我的物品/);
   assert.match(markup, /分类管理/);
   assert.match(markup, /修改密码/);
   assert.match(markup, /退出登录/);

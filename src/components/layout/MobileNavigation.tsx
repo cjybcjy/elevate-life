@@ -4,8 +4,12 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/layout/NavigationLink';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
+  Boxes,
+  Calculator,
   CalendarClock,
   ChartNoAxesColumnIncreasing,
+  CircleHelp,
+  FileText,
   Goal,
   Home,
   KeyRound,
@@ -13,6 +17,7 @@ import {
   LogOut,
   Menu,
   Plus,
+  ReceiptText,
   Tags,
   UserRound,
   WalletCards,
@@ -33,11 +38,16 @@ const NAV_ICONS: Record<MobileNavigationIconName, LucideIcon> = {
   plus: Plus,
   budget: ChartNoAxesColumnIncreasing,
   user: UserRound,
+  ledger: ReceiptText,
   liability: Landmark,
   goal: Goal,
   category: Tags,
   recurring: CalendarClock,
+  possessions: Boxes,
+  calculator: Calculator,
   security: KeyRound,
+  help: CircleHelp,
+  privacy: FileText,
 };
 
 function NavigationIcon({ name, size = 19 }: { name: MobileNavigationIconName; size?: number }) {

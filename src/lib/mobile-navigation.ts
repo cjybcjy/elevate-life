@@ -1,16 +1,11 @@
+import {
+  APP_NAV_ROUTES,
+  type NavigationIconName,
+} from './navigation-config';
+
 export type MobilePrimaryNavId = 'home' | 'assets' | 'quick-entry' | 'budget' | 'me';
 
-export type MobileNavigationIconName =
-  | 'home'
-  | 'assets'
-  | 'plus'
-  | 'budget'
-  | 'user'
-  | 'liability'
-  | 'goal'
-  | 'category'
-  | 'recurring'
-  | 'security';
+export type MobileNavigationIconName = NavigationIconName;
 
 export type MobileNavItem = {
   id: MobilePrimaryNavId;
@@ -25,21 +20,32 @@ export type MobileMoreNavItem = {
   icon: MobileNavigationIconName;
 };
 
+function requireRoute(id: string) {
+  const route = APP_NAV_ROUTES.find((item) => item.id === id);
+  if (!route) throw new Error(`Missing navigation route: ${id}`);
+  return route;
+}
+
+const homeRoute = requireRoute('home');
+const assetsRoute = requireRoute('assets');
+const budgetRoute = requireRoute('budget');
+const meRoute = requireRoute('me');
+
 export const MOBILE_PRIMARY_NAV_ITEMS: MobileNavItem[] = [
-  { id: 'home', label: '首页', href: '/', icon: 'home' },
-  { id: 'assets', label: '资产', href: '/management/assets', icon: 'assets' },
+  { id: 'home', label: homeRoute.shortLabel ?? homeRoute.label, href: homeRoute.href, icon: homeRoute.icon },
+  { id: 'assets', label: assetsRoute.shortLabel ?? assetsRoute.label, href: assetsRoute.href, icon: assetsRoute.icon },
   { id: 'quick-entry', label: '记一笔', href: '/management/ledger?focus=create', icon: 'plus' },
-  { id: 'budget', label: '预算', href: '/management/budget', icon: 'budget' },
-  { id: 'me', label: '我的', href: '/me', icon: 'user' },
+  { id: 'budget', label: budgetRoute.shortLabel ?? budgetRoute.label, href: budgetRoute.href, icon: budgetRoute.icon },
+  { id: 'me', label: meRoute.shortLabel ?? meRoute.label, href: meRoute.href, icon: meRoute.icon },
 ];
 
-export const MOBILE_MORE_NAV_ITEMS: MobileMoreNavItem[] = [
-  { label: '周期交易', href: '/management/recurring', icon: 'recurring' },
-  { label: '负债管理', href: '/management/liabilities', icon: 'liability' },
-  { label: '目标管理', href: '/management/goals', icon: 'goal' },
-  { label: '分类管理', href: '/management/categories', icon: 'category' },
-  { label: '修改密码', href: '/account/password', icon: 'security' },
-];
+export const MOBILE_MORE_NAV_ITEMS: MobileMoreNavItem[] = APP_NAV_ROUTES
+  .filter((route) => route.inMobileMore)
+  .map((route) => ({
+    label: route.label,
+    href: route.href,
+    icon: route.icon,
+  }));
 
 export function isMobileNavItemActive(
   pathname: string,

@@ -21,15 +21,26 @@ import {
 import BirdLogo from '@/components/common/BirdLogo';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import {
+  ME_HUB_GROUPS,
+  type AppNavRoute,
+  type NavigationIconName,
+} from '@/lib/navigation-config';
 
-type HubItem = {
-  label: string;
-  detail: string;
-  href: string;
-  icon: ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>;
+const HUB_ICONS: Partial<Record<NavigationIconName, ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>>> = {
+  ledger: ReceiptText,
+  recurring: CalendarClock,
+  possessions: Boxes,
+  calculator: Calculator,
+  liability: Landmark,
+  goal: Goal,
+  category: Tags,
+  security: ShieldCheck,
+  help: CircleHelp,
+  privacy: FileText,
 };
 
-function HubGroup({ title, items }: { title: string; items: HubItem[] }) {
+function HubGroup({ title, items }: { title: string; items: readonly AppNavRoute[] }) {
   return (
     <section aria-labelledby={`me-${title}`}>
       <h2
@@ -40,7 +51,7 @@ function HubGroup({ title, items }: { title: string; items: HubItem[] }) {
       </h2>
       <div className="overflow-hidden rounded-2xl border border-[var(--border-tertiary)] bg-[var(--color-container)] shadow-[var(--shadow-xs)]">
         {items.map((item, index) => {
-          const Icon = item.icon;
+          const Icon = HUB_ICONS[item.icon] ?? FileText;
           return (
             <Link
               key={item.href}
@@ -89,75 +100,6 @@ export default async function MePage() {
   const displayName = user?.displayName || user?.username || session.user.username || '家庭成员';
   const accountDays = accountAgeRows[0]?.days ?? 1;
 
-  const coreItems: HubItem[] = [
-    {
-      label: '流水',
-      detail: '查看全部收入、支出和转账',
-      href: '/management/ledger',
-      icon: ReceiptText,
-    },
-    {
-      label: '周期交易',
-      detail: '管理房租、工资和定期转账的自动记账',
-      href: '/management/recurring',
-      icon: CalendarClock,
-    },
-    {
-      label: '我的物品',
-      detail: '看清拥有、日均成本与闲置状态',
-      href: '/possessions',
-      icon: Boxes,
-    },
-  ];
-
-  const financeItems: HubItem[] = [
-    {
-      label: '先还债还是先定投',
-      detail: '比较到合同到期日，算清投资打平门槛',
-      href: '/investment-cost',
-      icon: Calculator,
-    },
-    {
-      label: '负债管理',
-      detail: '查看余额、还款计划和压力',
-      href: '/management/liabilities',
-      icon: Landmark,
-    },
-    {
-      label: '目标管理',
-      detail: '管理家庭储蓄目标和进度',
-      href: '/management/goals',
-      icon: Goal,
-    },
-    {
-      label: '分类管理',
-      detail: '整理流水分类和必要支出',
-      href: '/management/categories',
-      icon: Tags,
-    },
-  ];
-
-  const accountItems: HubItem[] = [
-    {
-      label: '账户安全',
-      detail: '修改密码并保护家庭数据',
-      href: '/account/password',
-      icon: ShieldCheck,
-    },
-    {
-      label: '使用帮助',
-      detail: '查看支持方式和常见说明',
-      href: '/support',
-      icon: CircleHelp,
-    },
-    {
-      label: '隐私与条款',
-      detail: '了解数据处理与服务规则',
-      href: '/privacy',
-      icon: FileText,
-    },
-  ];
-
   return (
     <div className="mx-auto w-full max-w-3xl pb-4 md:pb-8">
       <section className="overflow-hidden rounded-3xl border border-[var(--border-tertiary)] bg-[var(--color-container)] shadow-[var(--shadow-sm)]">
@@ -199,9 +141,9 @@ export default async function MePage() {
       </section>
 
       <div className="mt-5 grid gap-5">
-        <HubGroup title="我的记录" items={coreItems} />
-        <HubGroup title="家庭管理" items={financeItems} />
-        <HubGroup title="账户与支持" items={accountItems} />
+        {ME_HUB_GROUPS.map((group) => (
+          <HubGroup key={group.id} title={group.title} items={group.items} />
+        ))}
       </div>
 
       <div className="mt-5 flex items-center justify-center gap-2 text-xs text-[var(--color-text-subdued)]">
