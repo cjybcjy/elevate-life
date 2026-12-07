@@ -9,7 +9,6 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
-.superpowers/
 
 
 # testing
@@ -47,23 +46,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-.claude/
 
 /src/generated/prisma
 
-# generated release assets
-/store-screenshots/
-/store-submission/
-/android-twa/
+# local tooling & runtime files
 .claude/
+.superpowers/
+dev.pid
 *.forex-cache.json
-*.log
-*.log
-*.forex-cache.json
-.claude/
-# Claude AI 本地工作树
-.claude/
-# 汇率缓存文件
-*.forex-cache.json
-# 应用运行日志
 *.log
