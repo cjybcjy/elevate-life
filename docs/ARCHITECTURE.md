@@ -72,4 +72,4 @@ elevate-life/
 - **标准校验命令**：`npm run typecheck`、`npm test`、`npm run lint`、`npm run build`。
 - **更新本机常驻服务**：必须按 `systemctl --user stop elevate-life` → `npm run build` → `systemctl --user start elevate-life` 顺序执行，切勿在服务运行中直接覆盖 `.next/`（详见 [本机后台服务说明](operations/local-service.md)）。
 - **数据库红线**：本机运行的是 Docker 容器 `postgres`（`local-postgres:15` + 持久卷 `postgres_data`），**禁止**用根目录 `docker-compose.yml`（声明的是 `postgres:16-alpine`）重建或替代本机容器。
-- **代码复杂度止损**：`LedgerManager.tsx`（~1750 行）、`LiabilityManager.tsx`（~990 行）、`LiabilityCards.tsx`（~810 行）、`BudgetManager.tsx`（~780 行）体积较大，后续迭代涉及这些页面时优先将新增表单/弹窗与纯逻辑拆出。
+- **代码复杂度止损**：`LedgerManager.tsx`（~1005 行）、`LiabilityManager.tsx`（~990 行）、`LiabilityCards.tsx`（~810 行）、`BudgetManager.tsx`（~780 行）体积较大，后续迭代涉及这些页面时优先将新增表单/弹窗与纯逻辑拆出。
