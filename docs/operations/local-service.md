@@ -76,6 +76,6 @@ Docker 自身必须已启用开机启动；`unless-stopped` 会在 Docker 启动
 
 ## 访问范围与验证边界
 
-此服务供本机 `localhost:3000` 访问。需要其他设备或公网访问时，应另行配置访问入口和匹配的认证地址；生产 HTTPS 部署要求见 `docs/release/production-environment.md`。
+此服务供本机 `localhost:3000` 访问。需要其他设备或公网访问时，应另行配置反向代理、HTTPS 证书与匹配的 `AUTH_URL`；历史公网/商店发布文档已归档在 Git 标签 `archive/store-and-mobile-2026-12`（原 `docs/release/production-environment.md`）。
 
 开机启动和自动恢复可通过上述配置与运行状态检查确认。整机重启后的实际恢复结果，需要在安排主机重启后再次验证；本说明不代表已执行整机重启测试。

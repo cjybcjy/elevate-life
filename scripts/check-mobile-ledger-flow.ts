@@ -9,7 +9,7 @@ const password = process.env.MOBILE_QA_PASSWORD || '';
 const outputDir = process.env.MOBILE_QA_OUTPUT_DIR || '/tmp/elevate-life-mobile-qa';
 
 if (!username || !password) {
-  throw new Error('Set MOBILE_QA_USERNAME and MOBILE_QA_PASSWORD before running mobile:flow:check.');
+  throw new Error('Set MOBILE_QA_USERNAME and MOBILE_QA_PASSWORD before running qa:mobile-ledger.');
 }
 
 async function settle(page: Page) {
