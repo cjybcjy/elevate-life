@@ -20,7 +20,7 @@ elevate-life/
 │   │   ├── api/                   # /api/data/[resource] 统一读 + AI / 行情 / Cron / Auth 路由
 │   │   └── privacy|terms|support|account-deletion  # 公开合规页
 │   ├── components/                # UI 组件（layout / widgets / charts / ledger / slides / providers）
-│   ├── hooks/                     # 7 个 SWR 数据钩子（useAssets / useTransactions 等）
+│   ├── hooks/                     # 6 个 SWR 数据钩子（useAssets / useTransactions 等）
 │   └── lib/
 │       ├── actions/               # 13 个 Server Actions 写入入口（含各域 getter）
 │       ├── services/              # 后台与跨表服务（asset-balance / recurring-processor / fund-dca / price/）

@@ -16,10 +16,6 @@ import { PriceRefresher } from '@/components/widgets/PriceRefresher';
 import { useDashboard } from '@/hooks/useDashboard';
 import { useBudgets } from '@/hooks/useBudgets';
 import {
-  STOCK_IDLE_CASH_STORAGE_KEY,
-  useStoredNumber,
-} from '@/hooks/useStoredNumber';
-import {
   getAssetDisplayGroupKey,
   isGoldAssetCategory,
 } from '@/lib/asset-special-groups';
@@ -126,9 +122,6 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
   const recurringRules = recurringRulesData ?? [];
   const { data: goldPriceData } = useSWR('gold-price', () => readData('gold-price').then(r => r.success ? r.data : null));
 
-  // The server snapshot is null, so SSR and the first client render stay identical.
-  const idleCash = useStoredNumber(STOCK_IDLE_CASH_STORAGE_KEY) ?? 0;
-
   const cnyRate = useMemo((): Record<string, number> => forexRates ? {
     CNY: 1,
     USD: forexRates.usdToCny,
@@ -169,13 +162,14 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
   }
   function convertBalance(a: any): number {
     let v = parseFloat(a.balance || '0');
-    if ((a.category === 'stock' || a.category === 'fund') && a.priceCurrency && a.priceCurrency !== 'CNY') {
-      v = v * (cnyRate[a.priceCurrency] || 1);
+    const currency = a.priceCurrency || a.currency;
+    if ((a.category === 'stock' || a.category === 'fund') && currency && currency !== 'CNY') {
+      v = v * (cnyRate[currency] || 1);
     }
     return v;
   }
 
-  const totalAssets = assets.reduce((sum: Decimal, a: any) => sum.plus(new Decimal(convertBalance(a))), new Decimal(0)).plus(new Decimal(idleCash));
+  const totalAssets = assets.reduce((sum: Decimal, a: any) => sum.plus(new Decimal(convertBalance(a))), new Decimal(0));
   const totalLiabilities = liabilities.reduce((sum: Decimal, l: any) => sum.plus(new Decimal(l.currentBalance || 0)), new Decimal(0));
   const netWorth = totalAssets.minus(totalLiabilities).toNumber();
   const surplusRate = totalAssets.gt(0) ? netWorth / totalAssets.toNumber() * 100 : 0;
@@ -191,17 +185,9 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
 
   const catTotals: Record<string, number> = {};
   for (const a of assets) {
-    let v = parseFloat(a.balance || '0');
-    // Convert stock/fund market value to CNY using forex rate (matches StockTable logic)
-    if ((a.category === 'stock' || a.category === 'fund') && a.priceCurrency && a.priceCurrency !== 'CNY') {
-      v = v * (cnyRate[a.priceCurrency] || 1);
-    }
+    const v = convertBalance(a);
     const displayGroup = getAssetDisplayGroupKey(a.category);
     catTotals[displayGroup] = (catTotals[displayGroup] || 0) + v;
-  }
-  // Include idle cash in stock total (matches StockTable's account total = market value + idle cash)
-  if (idleCash > 0) {
-    catTotals['stock'] = (catTotals['stock'] || 0) + idleCash;
   }
   const ringData = Object.entries(catTotals)
     .map(([cat, value]) => ({ name: categoryConfig[cat]?.label || cat, value, itemStyle: { color: categoryConfig[cat]?.color || '#94a3b8' } }))
@@ -259,11 +245,11 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
   // Liquidity tiers
   const tier1Categories = ['stock', 'current_deposit', 'cash'];
   const tier1Assets = assets.filter((a: any) => tier1Categories.includes(a.category || ''));
-  const tier1Total = tier1Assets.reduce((s: number, a: any) => s + convertBalance(a), 0) + idleCash;
+  const tier1Total = tier1Assets.reduce((s: number, a: any) => s + convertBalance(a), 0);
 
   const tier2Exclude = ['provident_fund', 'pension'];
   const tier2Assets = assets.filter((a: any) => !tier2Exclude.includes(a.category || ''));
-  const tier2Total = tier2Assets.reduce((s: number, a: any) => s + convertBalance(a), 0) + idleCash;
+  const tier2Total = tier2Assets.reduce((s: number, a: any) => s + convertBalance(a), 0);
 
   return (
     <div style={{
