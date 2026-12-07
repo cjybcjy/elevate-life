@@ -3,6 +3,7 @@
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { getUserKey } from '@/lib/key-cache';
+import { isWorkdayFrequency, moveToWorkday } from '@/lib/recurring-workdays';
 import { processDueRecurringForUser } from '@/lib/services/recurring-processor';
 import { revalidateTag } from 'next/cache';
 import Decimal from 'decimal.js';
@@ -72,6 +73,8 @@ export async function createRecurringRule(data: {
   if (!userId) return { success: false, error: 'Unauthorized' };
 
   try {
+    const startDate = new Date(data.startDate);
+    const workdayFrequency = isWorkdayFrequency(data.frequency) ? data.frequency : null;
     const rule = await prisma.recurringRule.create({
       data: {
         name: data.name,
@@ -83,8 +86,8 @@ export async function createRecurringRule(data: {
         toAccountId: data.toAccountId || null,
         description: data.description,
         frequency: data.frequency,
-        interval: data.interval ?? 1,
-        nextDueDate: new Date(data.startDate),
+        interval: workdayFrequency ? 1 : data.interval ?? 1,
+        nextDueDate: workdayFrequency ? moveToWorkday(startDate, workdayFrequency) : startDate,
         isActive: data.isActive ?? true,
         userId,
       },
@@ -136,11 +139,16 @@ export async function updateRecurringRule(
 
   try {
     const updateData: any = {};
+    const workdayFrequency = data.frequency && isWorkdayFrequency(data.frequency) ? data.frequency : null;
     if (data.name !== undefined) updateData.name = data.name;
     if (data.amount !== undefined) updateData.amount = new Decimal(data.amount);
     if (data.frequency !== undefined) updateData.frequency = data.frequency;
-    if (data.interval !== undefined) updateData.interval = data.interval;
-    if (data.nextDueDate !== undefined) updateData.nextDueDate = new Date(data.nextDueDate);
+    if (workdayFrequency) updateData.interval = 1;
+    else if (data.interval !== undefined) updateData.interval = data.interval;
+    if (data.nextDueDate !== undefined) {
+      const nextDueDate = new Date(data.nextDueDate);
+      updateData.nextDueDate = workdayFrequency ? moveToWorkday(nextDueDate, workdayFrequency) : nextDueDate;
+    }
     if (data.categoryId !== undefined) updateData.categoryId = data.categoryId || null;
     if (data.fromAccountId !== undefined) updateData.fromAccountId = data.fromAccountId || null;
     if (data.toAccountId !== undefined) updateData.toAccountId = data.toAccountId || null;

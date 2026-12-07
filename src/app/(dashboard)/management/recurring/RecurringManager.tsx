@@ -7,6 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import useSWR, { useSWRConfig } from 'swr';
 import { useAssets } from '@/hooks/useAssets';
 import {
+  getWorkday,
+  isRecurringDue,
+  isWorkdayFrequency,
+  localCalendarDate,
+  moveToWorkday,
+  workdayFrequencyLabels,
+} from '@/lib/recurring-workdays';
+import {
   createRecurringRule,
   deleteRecurringRule,
   processMyDueRecurring,
@@ -49,6 +57,23 @@ const frequencyLabel: Record<string, string> = {
   monthly: '每月',
   yearly: '每年',
 };
+const workdayOptions = Object.entries(workdayFrequencyLabels).map(([value, label]) => (
+  <option key={value} value={value}>{label}</option>
+));
+
+function formatFrequency({ frequency, interval }: RecurringRule) {
+  if (isWorkdayFrequency(frequency)) return workdayFrequencyLabels[frequency];
+  const label = frequencyLabel[frequency];
+  return interval > 1 ? `每${interval}${label?.replace('每', '')}` : label;
+}
+
+function formatNextDueDate({ frequency, nextDueDate }: RecurringRule) {
+  const date = new Date(nextDueDate);
+  if (!isWorkdayFrequency(frequency)) return date.toLocaleDateString('zh-CN');
+  return getWorkday(date, frequency) === null
+    ? '等待日历更新'
+    : date.toLocaleDateString('zh-CN', { timeZone: 'UTC' });
+}
 
 function readClockSnapshot() {
   if (typeof window === 'undefined') return 0;
@@ -92,7 +117,7 @@ function defaultCreateForm() {
     description: '',
     frequency: 'monthly',
     interval: 1,
-    startDate: new Date().toISOString().split('T')[0],
+    startDate: localCalendarDate(new Date()).toISOString().slice(0, 10),
     isActive: true,
   };
 }
@@ -148,9 +173,13 @@ export default function RecurringManager() {
 
   const recurringSummary = useMemo(() => {
     const clockTime = clockMinute > 0 ? clockMinute * 60_000 : 0;
+    const now = new Date(clockTime);
+    const today = localCalendarDate(now);
     const activeRules = recurringRules.filter((rule) => rule.isActive);
     const dueRules = clockTime > 0
-      ? activeRules.filter((rule) => new Date(rule.nextDueDate).getTime() <= clockTime)
+      ? activeRules.filter((rule) => (
+          isRecurringDue(new Date(rule.nextDueDate), rule.frequency, now, today)
+        ))
       : [];
     const dueKey = dueRules
       .map((rule) => `${rule.id}:${new Date(rule.nextDueDate).toISOString()}`)
@@ -337,7 +366,7 @@ export default function RecurringManager() {
       {error ? (
         <div className="mb-4 flex items-center justify-between rounded-lg bg-red-500/10 px-4 py-3 text-sm text-ledger-danger">
           <span>{error}</span>
-          <button type="button" onClick={() => setError('')} className="text-ledger-muted hover:text-white">✕</button>
+          <button type="button" onClick={() => setError('')} className="text-ledger-muted hover:text-ledger-text">✕</button>
         </div>
       ) : null}
 
@@ -371,7 +400,7 @@ export default function RecurringManager() {
           </span>
           {recurringSummary.nextRule ? (
             <span className="rounded-full bg-ledger-bg px-2.5 py-1 text-ledger-muted">
-              下一项 {recurringSummary.nextRule.name} · {new Date(recurringSummary.nextRule.nextDueDate).toLocaleDateString('zh-CN')}
+              下一项 {recurringSummary.nextRule.name} · {formatNextDueDate(recurringSummary.nextRule)}
             </span>
           ) : null}
           {autoRecordMessage ? (
@@ -380,7 +409,7 @@ export default function RecurringManager() {
         </div>
       </section>
 
-      <form action={handleCreate} className="mb-8 flex flex-wrap items-end gap-3 rounded-xl bg-ledger-surface p-4">
+      <form action={handleCreate} className="management-create-form mb-8 flex flex-wrap items-end gap-3 rounded-xl bg-ledger-surface p-4">
         <div>
           <label className="mb-1 block text-xs text-ledger-muted">名称</label>
           <input name="name" required value={form.name} onChange={(event) => setForm((previous) => ({ ...previous, name: event.target.value }))} className="w-24 rounded-md border border-ledger-bg bg-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:border-ledger-accent focus:outline-none" placeholder="如：房租" />
@@ -420,12 +449,16 @@ export default function RecurringManager() {
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs text-ledger-muted">频率</label>
+          <label htmlFor="recurring-frequency" className="mb-1 block text-xs text-ledger-muted">频率</label>
           <div className="flex items-end gap-1">
-            <span className="text-xs text-ledger-muted">每</span>
-            <input name="interval" type="text" inputMode="numeric" value={form.interval} onChange={(event) => setForm((previous) => ({ ...previous, interval: Number(event.target.value) || 1 }))} className="w-14 rounded-md border border-ledger-bg bg-ledger-bg px-2 py-2 text-center text-sm focus:border-ledger-accent focus:outline-none" />
-            <select name="frequency" value={form.frequency} onChange={(event) => setForm((previous) => ({ ...previous, frequency: event.target.value }))} className="rounded-md border border-ledger-bg bg-ledger-bg px-2 py-2 text-sm focus:border-ledger-accent focus:outline-none">
-              <option value="monthly">个月</option><option value="weekly">周</option><option value="daily">天</option><option value="yearly">年</option>
+            {!isWorkdayFrequency(form.frequency) && (
+              <>
+                <span className="text-xs text-ledger-muted">每</span>
+                <input name="interval" type="text" inputMode="numeric" value={form.interval} onChange={(event) => setForm((previous) => ({ ...previous, interval: Number(event.target.value) || 1 }))} className="w-14 rounded-md border border-ledger-bg bg-ledger-bg px-2 py-2 text-center text-sm focus:border-ledger-accent focus:outline-none" />
+              </>
+            )}
+            <select id="recurring-frequency" name="frequency" value={form.frequency} onChange={(event) => setForm((previous) => ({ ...previous, frequency: event.target.value }))} className="rounded-md border border-ledger-bg bg-ledger-bg px-2 py-2 text-sm focus:border-ledger-accent focus:outline-none">
+              <option value="monthly">个月</option><option value="weekly">周</option><option value="daily">天</option>{workdayOptions}<option value="yearly">年</option>
             </select>
           </div>
         </div>
@@ -452,11 +485,7 @@ export default function RecurringManager() {
         ) : null}
 
         {recurringRules.map((rule) => {
-          const nextDate = new Date(rule.nextDueDate);
           const isEditing = editingId === rule.id;
-          const frequency = rule.interval > 1
-            ? `每${rule.interval}${frequencyLabel[rule.frequency]?.replace('每', '')}`
-            : frequencyLabel[rule.frequency];
 
           return (
             <article
@@ -469,7 +498,7 @@ export default function RecurringManager() {
                     <h2 className="truncate text-base font-semibold text-[var(--color-text-primary)]">{rule.name}</h2>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${typeBadgeClass(rule.type)}`}>{typeLabel(rule.type)}</span>
                   </div>
-                  <p className="mt-1 text-xs text-ledger-muted">{frequency} · 下次 {nextDate.toLocaleDateString('zh-CN')}</p>
+                  <p className="mt-1 text-xs text-ledger-muted">{formatFrequency(rule)} · 下次 {formatNextDueDate(rule)}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-[11px] text-ledger-muted">每次金额</div>
@@ -541,14 +570,16 @@ export default function RecurringManager() {
                         <option value="">不指定</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
                       </select>
                     </label>
-                    <label className="block min-w-0">
-                      <span className="mb-1 block text-xs text-ledger-muted">间隔</span>
-                      <input type="text" inputMode="numeric" value={editForm.interval} onChange={(event) => setEditForm((previous) => ({ ...previous, interval: Number(event.target.value) || 1 }))} className={mobileEditorControlClass} />
-                    </label>
+                    {!isWorkdayFrequency(editForm.frequency) && (
+                      <label className="block min-w-0">
+                        <span className="mb-1 block text-xs text-ledger-muted">间隔</span>
+                        <input type="text" inputMode="numeric" value={editForm.interval} onChange={(event) => setEditForm((previous) => ({ ...previous, interval: Number(event.target.value) || 1 }))} className={mobileEditorControlClass} />
+                      </label>
+                    )}
                     <label className="block min-w-0">
                       <span className="mb-1 block text-xs text-ledger-muted">频率</span>
                       <select value={editForm.frequency} onChange={(event) => setEditForm((previous) => ({ ...previous, frequency: event.target.value }))} className={mobileEditorControlClass}>
-                        <option value="monthly">月</option><option value="weekly">周</option><option value="daily">天</option><option value="yearly">年</option>
+                        <option value="monthly">月</option><option value="weekly">周</option><option value="daily">天</option>{workdayOptions}<option value="yearly">年</option>
                       </select>
                     </label>
                     <label className="col-span-2 block min-w-0">
@@ -577,19 +608,27 @@ export default function RecurringManager() {
             {recurringRules.map((rule) => {
               const nextDate = new Date(rule.nextDueDate);
               const days = ({ daily: 1, weekly: 7, monthly: 30, yearly: 365 } as Record<string, number>)[rule.frequency] || 30;
-              const previousDate = new Date(nextDate.getTime() - (rule.interval || 1) * days * 86_400_000);
+              const workdayFrequency = isWorkdayFrequency(rule.frequency) ? rule.frequency : null;
+              const previousDate = workdayFrequency
+                ? moveToWorkday(nextDate, workdayFrequency, -1)
+                : new Date(nextDate.getTime() - (rule.interval || 1) * days * 86_400_000);
+              const previousDateLabel = workdayFrequency
+                ? getWorkday(previousDate, workdayFrequency) === null
+                  ? '—'
+                  : previousDate.toLocaleDateString('zh-CN', { timeZone: 'UTC' })
+                : previousDate.toLocaleDateString('zh-CN');
               return (
                 <tr key={rule.id} className={`border-b border-ledger-bg last:border-0 ${rule.isActive ? '' : 'opacity-50'}`}>
                   <td className="px-4 py-3" style={{ color: 'var(--color-text-primary)' }}>{rule.name}</td>
                   <td className="px-4 py-3"><span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${typeBadgeClass(rule.type)}`}>{typeLabel(rule.type)}</span></td>
                   <td className="px-4 py-3" style={{ color: 'var(--color-text-primary)' }}>{currencySymbol[rule.currency || 'CNY'] || '¥'}{rule.amount}</td>
-                  <td className="px-4 py-3 text-ledger-muted">{rule.interval > 1 ? `每${rule.interval}${frequencyLabel[rule.frequency]?.replace('每', '')}` : frequencyLabel[rule.frequency]}</td>
-                  <td className="px-4 py-3 text-ledger-muted">{previousDate.toLocaleDateString('zh-CN')}</td>
-                  <td className="px-4 py-3 text-ledger-muted">{nextDate.toLocaleDateString('zh-CN')}</td>
+                  <td className="px-4 py-3 text-ledger-muted">{formatFrequency(rule)}</td>
+                  <td className="px-4 py-3 text-ledger-muted">{previousDateLabel}</td>
+                  <td className="px-4 py-3 text-ledger-muted">{formatNextDueDate(rule)}</td>
                   <td className="px-4 py-3"><button type="button" onClick={() => void handleToggle(rule.id)} className={`rounded-full px-2 py-0.5 text-xs ${rule.isActive ? 'bg-green-900/30 text-green-400' : 'bg-gray-800 text-ledger-muted'}`}>{rule.isActive ? '记录中' : '已暂停'}</button></td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => editingId === rule.id ? setEditingId(null) : startEdit(rule)} className="rounded bg-ledger-bg px-2 py-0.5 text-xs text-ledger-muted hover:text-white">{editingId === rule.id ? '取消' : '编辑'}</button>
+                      <button type="button" onClick={() => editingId === rule.id ? setEditingId(null) : startEdit(rule)} className="rounded bg-ledger-bg px-2 py-0.5 text-xs text-ledger-muted hover:text-ledger-text">{editingId === rule.id ? '取消' : '编辑'}</button>
                       <button type="button" onClick={() => void handleDelete(rule.id)} className="text-xs text-ledger-danger hover:underline">删除</button>
                     </div>
                     {editingId === rule.id ? (
@@ -600,7 +639,7 @@ export default function RecurringManager() {
                           <label className="text-xs text-ledger-muted">分类<select value={editForm.categoryId} onChange={(event) => setEditForm((previous) => ({ ...previous, categoryId: event.target.value }))} className="mt-1 block rounded-md border border-ledger-bg bg-ledger-surface px-2 py-1.5 text-xs focus:border-ledger-accent focus:outline-none"><option value="">--</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
                           <label className="text-xs text-ledger-muted">来源资金账户<select value={editForm.fromAccountId} onChange={(event) => setEditForm((previous) => ({ ...previous, fromAccountId: event.target.value }))} className="mt-1 block rounded-md border border-ledger-bg bg-ledger-surface px-2 py-1.5 text-xs focus:border-ledger-accent focus:outline-none"><option value="">不指定（只记总收支）</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></label>
                           <label className="text-xs text-ledger-muted">目标资金账户<select value={editForm.toAccountId} onChange={(event) => setEditForm((previous) => ({ ...previous, toAccountId: event.target.value }))} className="mt-1 block rounded-md border border-ledger-bg bg-ledger-surface px-2 py-1.5 text-xs focus:border-ledger-accent focus:outline-none"><option value="">--</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></label>
-                          <label className="text-xs text-ledger-muted">频率<select value={editForm.frequency} onChange={(event) => setEditForm((previous) => ({ ...previous, frequency: event.target.value }))} className="mt-1 block rounded-md border border-ledger-bg bg-ledger-surface px-2 py-1.5 text-xs focus:border-ledger-accent focus:outline-none"><option value="monthly">每月</option><option value="weekly">每周</option><option value="daily">每天</option><option value="yearly">每年</option></select></label>
+                          <label className="text-xs text-ledger-muted">频率<select value={editForm.frequency} onChange={(event) => setEditForm((previous) => ({ ...previous, frequency: event.target.value }))} className="mt-1 block rounded-md border border-ledger-bg bg-ledger-surface px-2 py-1.5 text-xs focus:border-ledger-accent focus:outline-none"><option value="monthly">每月</option><option value="weekly">每周</option><option value="daily">每天</option>{workdayOptions}<option value="yearly">每年</option></select></label>
                           <label className="text-xs text-ledger-muted">下次到期<input type="date" value={editForm.nextDueDate} onChange={(event) => setEditForm((previous) => ({ ...previous, nextDueDate: event.target.value }))} className="mt-1 block rounded-md border border-ledger-bg bg-ledger-surface px-2 py-1.5 text-xs focus:border-ledger-accent focus:outline-none" /></label>
                           <button type="button" onClick={() => void handleUpdate()} className="rounded-md bg-ledger-accent px-2 py-1.5 text-xs font-medium text-[var(--color-text-inverse)] hover:opacity-90">保存</button>
                         </div>

@@ -62,6 +62,29 @@ test('goal contribution plan preserves the intended monthly date at month end', 
   assert.deepEqual(plan.events.map((event) => event.date), ['2026-01-31', '2026-02-28', '2026-03-31']);
 });
 
+test('goal forecasts use published workdays and flag the unpublished part of the forecast', () => {
+  const plan = buildGoalContributionPlan({
+    months: ['2027-12', '2028-01'],
+    goals: [{ id: 'travel', name: '旅行金', assetId: 'asset-travel' }],
+    rules: [{
+      id: 'travel-rule',
+      type: 'TRANSFER',
+      amount: 100,
+      toAccountId: 'asset-travel',
+      frequency: 'china-workdays',
+      interval: 1,
+      nextDueDate: '2027-12-25',
+      isActive: true,
+    }],
+  });
+
+  assert.deepEqual(plan.events.map((event) => event.date), [
+    '2027-12-27', '2027-12-28', '2027-12-29', '2027-12-30', '2027-12-31',
+  ]);
+  assert.equal(plan.total, 500);
+  assert.equal(plan.calendarPending, true);
+});
+
 test('shared goal assets are not treated as attributable contribution events', () => {
   const plan = buildGoalContributionPlan({
     months: ['2026-08'],

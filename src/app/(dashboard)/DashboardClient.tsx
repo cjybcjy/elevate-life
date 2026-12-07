@@ -461,6 +461,9 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
             )}
           </div>
           <div className="card-body">
+            {goalContributionPlan.calendarPending && !forecastPending && !forecastReadError && (
+              <p className="mb-3 text-xs text-ledger-muted">部分日期的工作日或交易日安排尚未收录，相应的周期供款暂未计入预测。</p>
+            )}
             {forecastReadError ? (
               <div role="alert">预测暂时无法加载，请稍后重试。</div>
             ) : forecastPending ? (

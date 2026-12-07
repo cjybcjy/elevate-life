@@ -1,3 +1,5 @@
+import { getWorkday, isWorkdayFrequency, moveToWorkday } from './recurring-workdays';
+
 export interface GoalForecastGoal {
   id: string;
   name: string;
@@ -31,6 +33,7 @@ export interface GoalContributionPlan {
   total: number;
   averageMonthly: number;
   monthlyByGoal: Record<string, number>;
+  calendarPending: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -108,7 +111,7 @@ export function buildGoalContributionPlan({
   months: string[];
 }): GoalContributionPlan {
   if (months.length === 0) {
-    return { events: [], total: 0, averageMonthly: 0, monthlyByGoal: {} };
+    return { events: [], total: 0, averageMonthly: 0, monthlyByGoal: {}, calendarPending: false };
   }
 
   const goalsByAsset = new Map<string, GoalForecastGoal[]>();
@@ -121,6 +124,7 @@ export function buildGoalContributionPlan({
   const lastMonth = monthEnd(months[months.length - 1]);
   const allowedMonths = new Set(months);
   const events: GoalContributionEvent[] = [];
+  let calendarPending = false;
 
   for (const rule of rules) {
     if (!rule.isActive || rule.type.toUpperCase() !== 'TRANSFER' || !rule.toAccountId) continue;
@@ -134,31 +138,35 @@ export function buildGoalContributionPlan({
 
     const goal = matchedGoals[0];
     const anchorDay = dueDate.getUTCDate();
-    let occurrence = dueDate;
+    const workdayFrequency = isWorkdayFrequency(rule.frequency) ? rule.frequency : null;
+    let occurrence = workdayFrequency ? moveToWorkday(dueDate, workdayFrequency) : dueDate;
     let guard = 0;
 
-    while (occurrence < firstMonth && guard < 10_000) {
-      occurrence = nextOccurrence(occurrence, rule.frequency, rule.interval, anchorDay);
-      guard += 1;
-    }
-
     while (occurrence <= lastMonth && guard < 10_000) {
-      const date = formatDateKey(occurrence);
-      const month = date.slice(0, 7);
-
-      if (allowedMonths.has(month)) {
-        events.push({
-          id: `${rule.id}-${date}`,
-          date,
-          month,
-          goalId: goal.id,
-          goalName: goal.name,
-          amount,
-          color: goal.color,
-        });
+      if (workdayFrequency && getWorkday(occurrence, workdayFrequency) === null) {
+        calendarPending = true;
+        break;
       }
 
-      occurrence = nextOccurrence(occurrence, rule.frequency, rule.interval, anchorDay);
+      if (occurrence >= firstMonth) {
+        const date = formatDateKey(occurrence);
+        const month = date.slice(0, 7);
+        if (allowedMonths.has(month)) {
+          events.push({
+            id: `${rule.id}-${date}`,
+            date,
+            month,
+            goalId: goal.id,
+            goalName: goal.name,
+            amount,
+            color: goal.color,
+          });
+        }
+      }
+
+      occurrence = workdayFrequency
+        ? moveToWorkday(occurrence, workdayFrequency, 1)
+        : nextOccurrence(occurrence, rule.frequency, rule.interval, anchorDay);
       guard += 1;
     }
   }
@@ -179,6 +187,7 @@ export function buildGoalContributionPlan({
     total,
     averageMonthly: total / months.length,
     monthlyByGoal,
+    calendarPending,
   };
 }
 
