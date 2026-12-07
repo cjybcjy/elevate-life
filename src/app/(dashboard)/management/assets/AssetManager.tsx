@@ -15,6 +15,15 @@ import {
   buildSpecialAssetGroups,
   parseSpecialAssetBalance,
 } from '@/lib/asset-special-groups';
+import {
+  ASSET_TYPE_GROUPS,
+  buildCreateAssetPayload,
+  getAssetTypeGroupConfig,
+  getDefaultCurrencyForMarket,
+  getDefaultMarketForSecurityCategory,
+  getSecurityMarketOptions,
+  type AssetTypeGroup,
+} from '@/lib/asset-form';
 
 type AssetFocus = 'liquidity' | 'prices' | null;
 
@@ -68,7 +77,13 @@ export const assetCurrencyOptions = [
   { value: 'JPY', name: '日元', symbol: 'JP¥' },
 ] as const;
 
-export function AssetCurrencySelect() {
+export function AssetCurrencySelect({
+  value,
+  onChange,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+} = {}) {
   return (
     <div className="min-w-44">
       <label htmlFor="asset-currency" className="mb-1 block text-xs text-ledger-muted">币种</label>
@@ -76,7 +91,9 @@ export function AssetCurrencySelect() {
         id="asset-currency"
         name="currency"
         aria-label="币种"
-        defaultValue="CNY"
+        {...(value !== undefined
+          ? { value, onChange: (event) => onChange?.(event.target.value) }
+          : { defaultValue: 'CNY' })}
         className="min-h-11 w-full rounded-md border border-ledger-bg bg-ledger-bg px-3 py-2 text-sm focus:border-ledger-accent focus:outline-none"
       >
         {assetCurrencyOptions.map((currency) => (
@@ -123,7 +140,46 @@ export default function AssetManager() {
 
   const optimisticAssets = sortedAssets;
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [assetGroup, setAssetGroup] = useState<AssetTypeGroup>('cash_deposit');
+  const [category, setCategory] = useState('current_deposit');
+  const [market, setMarket] = useState('cn');
+  const [currency, setCurrency] = useState('CNY');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [showDepreciation, setShowDepreciation] = useState(false);
+
+  const activeGroupConfig = getAssetTypeGroupConfig(assetGroup);
+  const securityMarketOptions = getSecurityMarketOptions(category);
+
+  function selectAssetGroup(nextGroup: AssetTypeGroup) {
+    const config = getAssetTypeGroupConfig(nextGroup);
+    setAssetGroup(nextGroup);
+    setCategory(config.defaultCategory);
+    setShowDepreciation(false);
+    setShowAdvanced(false);
+    if (nextGroup === 'security') {
+      const defaultMarket = getDefaultMarketForSecurityCategory(config.defaultCategory);
+      setMarket(defaultMarket);
+      setCurrency(getDefaultCurrencyForMarket(defaultMarket));
+    } else {
+      setCurrency('CNY');
+    }
+  }
+
+  function handleCategoryChange(nextCategory: string) {
+    setCategory(nextCategory);
+    if (assetGroup === 'security') {
+      const nextMarket = getDefaultMarketForSecurityCategory(nextCategory);
+      setMarket(nextMarket);
+      setCurrency(getDefaultCurrencyForMarket(nextMarket));
+    }
+  }
+
+  function handleMarketChange(nextMarket: string) {
+    setMarket(nextMarket);
+    setCurrency(getDefaultCurrencyForMarket(nextMarket));
+  }
+
   const tier1Categories = ['cash', 'current_deposit', 'stock'];
   const tier1Assets = optimisticAssets.filter((asset) => tier1Categories.includes(asset.category || ''));
   const tier1Total = tier1Assets.reduce((sum, asset) => sum + parseAssetBalance(asset.balance), 0);
@@ -148,73 +204,46 @@ export default function AssetManager() {
         cta: '检查资产列表',
         href: '#asset-table',
       };
-  const createAssetDefaults = assetFocus === 'liquidity'
-    ? {
-        category: 'current_deposit',
-        namePlaceholder: '如：家庭备用金 / 招行活期',
-      }
-    : {
-        category: '',
-        namePlaceholder: '资产名称',
-      };
+  const namePlaceholder = assetFocus === 'liquidity' && assetGroup === 'cash_deposit'
+    ? '如：家庭备用金 / 招行活期'
+    : activeGroupConfig.namePlaceholder;
 
   async function handleCreate(formData: FormData) {
     setError('');
-    const category = formData.get('category') as string;
-    const isGold = category === 'gold_physical' || category === 'gold_paper';
-    const isSecurity = category === 'stock' || category === 'fund';
+    setSubmitting(true);
+    try {
+      const payload = buildCreateAssetPayload({
+        group: assetGroup,
+        name: (formData.get('name') as string) || '',
+        category,
+        currency,
+        balance: (formData.get('balance') as string) || undefined,
+        market,
+        stockCode: (formData.get('stockCode') as string) || undefined,
+        quantity: (formData.get('quantity') as string) || undefined,
+        costUnitPrice: (formData.get('costUnitPrice') as string) || undefined,
+        enableDepreciation: assetGroup === 'fixed' && showDepreciation,
+        costPrice: (formData.get('costPrice') as string) || undefined,
+        purchaseDate: (formData.get('purchaseDate') as string) || undefined,
+        scrapDate: (formData.get('scrapDate') as string) || undefined,
+        scrapValue: (formData.get('scrapValue') as string) || undefined,
+      });
 
-    const purchaseDate = (formData.get('purchaseDate') as string) || undefined;
-    const scrapDate = (formData.get('scrapDate') as string) || undefined;
-    const scrapValue = (formData.get('scrapValue') as string) || undefined;
-
-    // Auto-calculate balance for depreciating assets
-    let balance: string | undefined;
-    let costPrice: string | undefined;
-    if (purchaseDate && scrapDate && isGold === false && isSecurity === false) {
-      costPrice = (formData.get('costPrice') as string) || undefined;
-      if (costPrice && purchaseDate && scrapDate) {
-        const purchaseMs = new Date(purchaseDate).getTime();
-        const scrapMs = new Date(scrapDate).getTime();
-        const nowMs = Date.now();
-        const totalDays = (scrapMs - purchaseMs) / (1000 * 60 * 60 * 24);
-        const elapsedDays = (nowMs - purchaseMs) / (1000 * 60 * 60 * 24);
-        const purchaseVal = parseFloat(costPrice);
-        const scrapVal = parseFloat(scrapValue || '0');
-        if (totalDays > 0) {
-          const ratio = Math.max(0, Math.min(1, elapsedDays / totalDays));
-          balance = (purchaseVal - (purchaseVal - scrapVal) * ratio).toFixed(4);
-        } else {
-          balance = costPrice;
-        }
+      const result = await createAsset(payload);
+      if (result.success) {
+        (document.getElementById('create-form') as HTMLFormElement)?.reset();
+        setShowDepreciation(false);
+        setShowAdvanced(false);
+        mutate('assets');
+        toast.success('资产已创建');
+      } else if (result.error?.includes('会话密钥')) {
+        window.location.href = '/login';
+      } else {
+        setError(result.error || '创建失败');
+        mutate('assets');
       }
-    } else {
-      balance = isGold || isSecurity ? undefined : (formData.get('balance') as string);
-    }
-
-    const result = await createAsset({
-      name: formData.get('name') as string,
-      category,
-      balance,
-      currency: (formData.get('currency') as string) || 'CNY',
-      quantity: isGold || isSecurity ? (formData.get('quantity') as string) : undefined,
-      stockCode: isSecurity ? (formData.get('stockCode') as string) : undefined,
-      market: isSecurity ? (formData.get('market') as string) : undefined,
-      costUnitPrice: isGold || isSecurity ? (formData.get('costUnitPrice') as string) : undefined,
-      costPrice,
-      purchaseDate,
-      scrapDate,
-      scrapValue,
-    });
-    if (result.success) {
-      (document.getElementById('create-form') as HTMLFormElement)?.reset();
-      mutate('assets');
-      toast.success('资产已创建');
-    } else if (result.error?.includes('会话密钥')) {
-      window.location.href = '/login';
-    } else {
-      setError(result.error || '创建失败');
-      mutate('assets');
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -301,7 +330,7 @@ export default function AssetManager() {
         return (
           <div className="mb-6 rounded-xl bg-ledger-surface p-4">
             <h2 className="text-base font-bold mb-3">专项账户总览</h2>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
               {Object.entries(groups).map(([cat, g]) => (
                 <div key={cat} className="bg-ledger-bg rounded-lg p-3">
                   <div className="flex items-center justify-between mb-2">
@@ -332,154 +361,263 @@ export default function AssetManager() {
       <form
         id="create-form"
         action={handleCreate}
-        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 space-y-4"
       >
         <div>
-          <label className="block text-xs text-ledger-muted mb-1">名称</label>
-          <input
-            name="name"
-            required
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
-            placeholder={createAssetDefaults.namePlaceholder}
-          />
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-ledger-muted">第 1 步：选择要添加的资产类型</span>
+            <span className="text-xs text-ledger-muted">{activeGroupConfig.shortDesc}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="资产类型">
+            {ASSET_TYPE_GROUPS.map((group) => {
+              const selected = assetGroup === group.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => selectAssetGroup(group.id)}
+                  className={`rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${
+                    selected
+                      ? 'border-ledger-accent bg-ledger-accent/15 text-ledger-accent'
+                      : 'border-ledger-bg bg-ledger-bg text-ledger-muted hover:text-ledger-text'
+                  }`}
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">分类</label>
-          <select
-            name="category"
-            required
-            defaultValue={createAssetDefaults.category}
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
-          >
-            <option value="">选择分类</option>
-            <option value="real_estate">🏠 房产</option>
-            <option value="cash">💰 现金</option>
-            <option value="current_deposit">💳 银行活期</option>
-            <option value="provident_fund">🏦 公积金账户</option>
-            <option value="pension">🏛️ 养老账户</option>
-            <option value="gold_physical">🟡 实物黄金</option>
-            <option value="gold_paper">📄 纸黄金</option>
-            <option value="stock">📈 股票</option>
-            <option value="fund">📊 基金</option>
-            <option value="bond">📜 债券</option>
-            <option value="vehicle">🚗 车辆</option>
-            <option value="other">📦 其他</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">市场</label>
-          <select
-            name="market"
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
-          >
-            <option value="">无需</option>
-            <option value="cn">A股</option>
-            <option value="cn_fund">场外基金</option>
-            <option value="hk">港股</option>
-            <option value="us">美股</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">代码</label>
-          <input
-            name="stockCode"
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent font-mono"
-            placeholder="000000"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">持有数量</label>
-          <input
-            name="quantity"
-            type="text"
-            inputMode="decimal"
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
-            placeholder="克数/股数"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">成本单价</label>
-          <input
-            name="costUnitPrice"
-            type="text"
-            inputMode="decimal"
-            className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
-            placeholder="每份买入价"
-          />
-        </div>
-        {showDepreciation ? (
-          <div>
-            <label className="block text-xs text-ledger-muted mb-1">买入总价</label>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-44 flex-1 sm:flex-none">
+            <label className="block text-xs text-ledger-muted mb-1">
+              名称 <span className="text-ledger-danger">*</span>
+            </label>
             <input
-              name="costPrice"
-              type="text"
-              inputMode="decimal"
+              name="name"
               required
-              className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
-              placeholder="折旧前原价"
+              className="w-full rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent sm:w-52"
+              placeholder={namePlaceholder}
             />
           </div>
-        ) : (
+
           <div>
-            <label className="block text-xs text-ledger-muted mb-1">余额/金额</label>
-            <input
-              name="balance"
-              type="text"
-              inputMode="decimal"
-              className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
-              placeholder="手动金额（非黄金/股票类）"
-            />
+            <label className="block text-xs text-ledger-muted mb-1">
+              分类 <span className="text-ledger-danger">*</span>
+            </label>
+            <select
+              name="category"
+              required
+              value={category}
+              onChange={(event) => handleCategoryChange(event.target.value)}
+              className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
+            >
+              {activeGroupConfig.categories.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
-        <AssetCurrencySelect />
-        <div>
-          <label className="flex items-center gap-2 text-sm text-ledger-muted cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showDepreciation}
-              onChange={e => setShowDepreciation(e.target.checked)}
-              className="rounded"
-            />
-            折旧
-          </label>
-        </div>
-        {showDepreciation && (
-          <>
+
+          {assetGroup === 'cash_deposit' && (
             <div>
-              <label className="block text-xs text-ledger-muted mb-1">买入日期</label>
+              <label className="block text-xs text-ledger-muted mb-1">
+                当前余额 <span className="text-ledger-danger">*</span>
+              </label>
               <input
-                name="purchaseDate"
-                type="date"
-                className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-ledger-muted mb-1">报废日期</label>
-              <input
-                name="scrapDate"
-                type="date"
-                className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-ledger-muted mb-1">报废残值</label>
-              <input
-                name="scrapValue"
+                name="balance"
                 type="text"
                 inputMode="decimal"
-                defaultValue="0"
-                className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
-                placeholder="0"
+                required
+                className="w-40 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                placeholder="0.00"
               />
             </div>
-          </>
+          )}
+
+          {assetGroup === 'security' && (
+            <>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  市场 <span className="text-ledger-danger">*</span>
+                </label>
+                <select
+                  name="market"
+                  required
+                  value={market}
+                  onChange={(event) => handleMarketChange(event.target.value)}
+                  className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
+                >
+                  {securityMarketOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  代码 <span className="text-ledger-danger">*</span>
+                </label>
+                <input
+                  name="stockCode"
+                  required
+                  className="w-32 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent font-mono"
+                  placeholder={market === 'us' ? 'AAPL' : market === 'hk' ? '00700' : '600519'}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  {category === 'fund' ? '持有份额' : '持有股数'} <span className="text-ledger-danger">*</span>
+                </label>
+                <input
+                  name="quantity"
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  className="w-32 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                  placeholder={category === 'fund' ? '定投可填 0' : '如：100'}
+                />
+              </div>
+            </>
+          )}
+
+          {assetGroup === 'gold' && (
+            <div>
+              <label className="block text-xs text-ledger-muted mb-1">
+                持有克数（克） <span className="text-ledger-danger">*</span>
+              </label>
+              <input
+                name="quantity"
+                type="text"
+                inputMode="decimal"
+                required
+                className="w-36 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                placeholder="如：50"
+              />
+            </div>
+          )}
+
+          {assetGroup === 'fixed' && !showDepreciation && (
+            <div>
+              <label className="block text-xs text-ledger-muted mb-1">
+                当前估值 <span className="text-ledger-danger">*</span>
+              </label>
+              <input
+                name="balance"
+                type="text"
+                inputMode="decimal"
+                required
+                className="w-40 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                placeholder="当前市价估算"
+              />
+            </div>
+          )}
+
+          {assetGroup === 'fixed' && showDepreciation && (
+            <div>
+              <label className="block text-xs text-ledger-muted mb-1">
+                买入总价 <span className="text-ledger-danger">*</span>
+              </label>
+              <input
+                name="costPrice"
+                type="text"
+                inputMode="decimal"
+                required
+                className="w-40 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                placeholder="折旧前原价"
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            className="h-10 rounded-md border border-ledger-bg bg-ledger-bg px-3 text-xs text-ledger-muted hover:text-ledger-text transition-colors"
+          >
+            {showAdvanced ? '收起更多选项 ▴' : '更多选项 ▾'}
+          </button>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-md bg-ledger-accent text-[var(--color-text-inverse)] px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+          >
+            {submitting ? '创建中...' : '创建'}
+          </button>
+        </div>
+
+        {showAdvanced && (
+          <div className="flex flex-wrap items-end gap-3 border-t border-ledger-bg pt-3">
+            {(assetGroup === 'security' || assetGroup === 'gold') && (
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  {assetGroup === 'gold' ? '买入均价（元/克，选填）' : '成本单价（选填）'}
+                </label>
+                <input
+                  name="costUnitPrice"
+                  type="text"
+                  inputMode="decimal"
+                  className="w-40 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                  placeholder="用于计算盈亏"
+                />
+              </div>
+            )}
+
+            <AssetCurrencySelect value={currency} onChange={setCurrency} />
+
+            {assetGroup === 'fixed' && (
+              <>
+                <label className="flex h-10 items-center gap-2 rounded-md bg-ledger-bg px-3 text-sm text-ledger-muted cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showDepreciation}
+                    onChange={(event) => setShowDepreciation(event.target.checked)}
+                    className="rounded"
+                  />
+                  启用直线折旧
+                </label>
+                {showDepreciation && (
+                  <>
+                    <div>
+                      <label className="block text-xs text-ledger-muted mb-1">买入日期</label>
+                      <input
+                        name="purchaseDate"
+                        type="date"
+                        required
+                        className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-ledger-muted mb-1">报废日期</label>
+                      <input
+                        name="scrapDate"
+                        type="date"
+                        required
+                        className="rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm focus:outline-none focus:border-ledger-accent"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-ledger-muted mb-1">报废残值</label>
+                      <input
+                        name="scrapValue"
+                        type="text"
+                        inputMode="decimal"
+                        defaultValue="0"
+                        className="w-28 rounded-md bg-ledger-bg border border-ledger-bg px-3 py-2 text-sm placeholder-ledger-muted focus:outline-none focus:border-ledger-accent"
+                        placeholder="0"
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         )}
-        <button
-          type="submit"
-          className="rounded-md bg-ledger-accent text-[var(--color-text-inverse)] px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
-        >
-          创建
-        </button>
       </form>
 
       <div id="asset-table">

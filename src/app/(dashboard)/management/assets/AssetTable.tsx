@@ -8,7 +8,7 @@ const categoryLabel: Record<string, string> = {
   stock: '股票', fund: '基金', bond: '债券', vehicle: '车辆', other: '其他',
 };
 const marketLabel: Record<string, string> = { cn: 'A股', cn_fund: '场外基金', hk: '港股', us: '美股' };
-const currencySymbol: Record<string, string> = { CNY: '¥', HKD: 'HK$', USD: '$' };
+const currencySymbol: Record<string, string> = { CNY: '¥', HKD: 'HK$', USD: '$', JPY: 'JP¥' };
 const cur = (c?: string | null) => currencySymbol[c || 'CNY'] || '¥';
 
 export function AssetTable({
@@ -22,7 +22,6 @@ export function AssetTable({
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showDepreciation, setShowDepreciation] = useState(false);
-  const hasMobileVisibleAssets = assets.some((asset) => asset.category !== 'stock');
 
   return (
     <div className="rounded-xl bg-ledger-surface overflow-hidden overflow-x-auto">
@@ -47,11 +46,6 @@ export function AssetTable({
               <td colSpan={10} className="px-4 py-8 text-center text-ledger-muted">暂无资产</td>
             </tr>
           )}
-          {assets.length > 0 && !hasMobileVisibleAssets && (
-            <tr className="md:hidden">
-              <td colSpan={10} className="px-4 py-8 text-center text-ledger-muted">暂无非股票资产</td>
-            </tr>
-          )}
           {assets.map((asset: any) => {
             const marketValue = parseFloat(asset.currentValue || asset.balance || '0');
             const managedFund = asset.valuationMethod === 'fund_dca';
@@ -72,7 +66,7 @@ export function AssetTable({
             return (
               <tr
                 key={asset.id}
-                className={`border-b border-ledger-bg last:border-0 ${asset.category === 'stock' ? 'hidden md:table-row' : ''} ${isEditing ? 'bg-ledger-bg/30' : ''}`}
+                className={`border-b border-ledger-bg last:border-0 ${isEditing ? 'bg-ledger-bg/30' : ''}`}
               >
                 <td className="px-4 py-3" style={{ color: 'var(--color-text-primary)' }}>
                   {asset.name}

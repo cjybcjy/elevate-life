@@ -15,6 +15,15 @@ import {
 } from '@/lib/liability-transactions';
 import { getDrawdownTargetOptions } from '@/lib/liability-repayment';
 import {
+  buildCreateLiabilityPayload,
+  decimalRateToPercentInput,
+  INSTALLMENT_CATEGORIES,
+  INSTALLMENT_PAYMENT_METHODS,
+  percentInputToDecimalRate,
+  REVOLVING_CATEGORIES,
+  type LiabilityFormMode,
+} from '@/lib/liability-form';
+import {
   MobileEditorBar,
   mobileEditorControlClass,
   useMobileEditorScroll,
@@ -59,6 +68,9 @@ export default function LiabilityManager() {
   const liabilities = liabData?.data ?? EMPTY_LIABILITIES;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [createMode, setCreateMode] = useState<LiabilityFormMode>('revolving');
+  const [createCategory, setCreateCategory] = useState('credit_card');
+  const [showCreateAdvanced, setShowCreateAdvanced] = useState(false);
   const [expandedRepayId, setExpandedRepayId] = useState<string | null>(null);
   const [expandedDrawId, setExpandedDrawId] = useState<string | null>(null);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
@@ -94,21 +106,36 @@ export default function LiabilityManager() {
     return () => window.cancelAnimationFrame(frame);
   }, [editingId]);
 
+  function switchCreateMode(nextMode: LiabilityFormMode) {
+    setCreateMode(nextMode);
+    setCreateCategory(nextMode === 'revolving' ? 'credit_card' : 'mortgage');
+    setShowCreateAdvanced(false);
+    setError('');
+  }
+
   async function handleCreate(formData: FormData) {
     setError('');
-    setLoading(true);
-    const result = await createLiability({
-      name: formData.get('name') as string,
-      category: formData.get('category') as string,
-      principal: formData.get('principal') as string,
+    const built = buildCreateLiabilityPayload({
+      mode: createMode,
+      name: (formData.get('name') as string) || '',
+      category: createCategory,
+      principal: (formData.get('principal') as string) || '',
       currentBalance: (formData.get('currentBalance') as string) || undefined,
-      interestRate: formData.get('interestRate') as string,
-      termMonths: Number(formData.get('termMonths')),
-      startDate: formData.get('startDate') as string,
-      paymentMethod: (formData.get('paymentMethod') as string) || 'equal_interest',
+      interestRatePercent: (formData.get('interestRatePercent') as string) || undefined,
+      termMonths: (formData.get('termMonths') as string) || undefined,
+      startDate: (formData.get('startDate') as string) || undefined,
+      paymentMethod: (formData.get('paymentMethod') as string) || undefined,
     });
+    if (!built.success) {
+      setError(built.error);
+      return;
+    }
+
+    setLoading(true);
+    const result = await createLiability(built.data);
     if (result.success) {
       (document.getElementById('create-form') as HTMLFormElement)?.reset();
+      setShowCreateAdvanced(false);
       mutate('liabilities'); mutate('transactions');
     } else if (result.error?.includes('会话密钥')) {
       window.location.href = '/login';
@@ -253,6 +280,14 @@ export default function LiabilityManager() {
   async function handleUpdate() {
     if (!editingId) return;
     setError('');
+    const decimalRate = editForm.interestRate.trim()
+      ? percentInputToDecimalRate(editForm.interestRate)
+      : undefined;
+    if (decimalRate === null) {
+      setError('年利率请输入 0 到 100 之间的数字（例如 3.5 表示 3.5%）');
+      return;
+    }
+
     setLoading(true);
 
     const result = await updateLiability(editingId, {
@@ -260,7 +295,7 @@ export default function LiabilityManager() {
       category: editForm.category || undefined,
       principal: editForm.principal || undefined,
       currentBalance: editForm.currentBalance || undefined,
-      interestRate: editForm.interestRate || undefined,
+      interestRate: decimalRate,
       termMonths: editForm.termMonths ? Number(editForm.termMonths) : undefined,
       startDate: editForm.startDate || undefined,
       paymentMethod: editForm.paymentMethod || undefined,
@@ -287,7 +322,7 @@ export default function LiabilityManager() {
       category: liability.category,
       principal: liability.principal,
       currentBalance: liability.currentBalance,
-      interestRate: liability.interestRate.toString(),
+      interestRate: decimalRateToPercentInput(liability.interestRate),
       termMonths: liability.termMonths.toString(),
       startDate: typeof liability.startDate === 'string'
         ? liability.startDate.split('T')[0]
@@ -309,7 +344,8 @@ export default function LiabilityManager() {
     }
     return movements;
   }, [transactions]);
-  const hasRevolvingLiability = liabilities.some((liability) => isRevolvingCredit(liability.paymentMethod));
+
+  const activeCreateCategories = createMode === 'revolving' ? REVOLVING_CATEGORIES : INSTALLMENT_CATEGORIES;
 
   return (
     <div>
@@ -329,121 +365,209 @@ export default function LiabilityManager() {
         </div>
       )}
 
-      {liabilities.length > 0 && !hasRevolvingLiability && (
-        <div
-          data-revolving-credit-migration-hint="true"
-          className="mb-4 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-bg)] px-4 py-3 text-sm text-[var(--color-text-primary)]"
-        >
-          <span className="font-medium text-[var(--color-warning)]">“借一笔”还没显示：</span>{' '}
-          当前负债仍是固定还款方式。请在下表点“编辑”，把对应贷款改为“循环额度（随借随还）”，并确认“本金 / 授信额度”和“当前余额 / 已用额度”后保存。
-        </div>
-      )}
-
       <form
         id="create-form"
         action={handleCreate}
-        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 flex flex-wrap gap-3 items-end"
+        className="management-create-form mb-8 rounded-xl bg-ledger-surface p-4 space-y-4"
       >
         <div>
-          <label className="block text-xs text-ledger-muted mb-1">名称</label>
-          <input
-            name="name"
-            required
-            className={createControlClass}
-            placeholder="负债名称"
-          />
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-ledger-muted">第 1 步：选择负债类型</span>
+            <span className="text-xs text-ledger-muted">
+              {createMode === 'revolving'
+                ? '适合信用卡、花呗、借呗、微粒贷等随借随还额度'
+                : '适合房贷、车贷、消费贷等按期还款贷款'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="负债类型">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={createMode === 'revolving'}
+              onClick={() => switchCreateMode('revolving')}
+              className={`rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${
+                createMode === 'revolving'
+                  ? 'border-ledger-accent bg-ledger-accent/15 text-ledger-accent'
+                  : 'border-ledger-bg bg-ledger-bg text-ledger-muted hover:text-ledger-text'
+              }`}
+            >
+              💳 信用卡 / 随借随还额度
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={createMode === 'installment'}
+              onClick={() => switchCreateMode('installment')}
+              className={`rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${
+                createMode === 'installment'
+                  ? 'border-ledger-accent bg-ledger-accent/15 text-ledger-accent'
+                  : 'border-ledger-bg bg-ledger-bg text-ledger-muted hover:text-ledger-text'
+              }`}
+            >
+              🏠 分期贷款（房贷 / 车贷 / 消费贷）
+            </button>
+          </div>
         </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">分类</label>
-          <select
-            name="category"
-            required
-            className={createControlClass}
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-44 flex-1 sm:flex-none">
+            <label className="block text-xs text-ledger-muted mb-1">
+              名称 <span className="text-ledger-danger">*</span>
+            </label>
+            <input
+              name="name"
+              required
+              className={`${createControlClass} w-full sm:w-48`}
+              placeholder={createMode === 'revolving' ? '如：招行信用卡 / 微粒贷' : '如：公积金房贷 / 车贷'}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-ledger-muted mb-1">
+              分类 <span className="text-ledger-danger">*</span>
+            </label>
+            <select
+              name="category"
+              required
+              value={createCategory}
+              onChange={(event) => setCreateCategory(event.target.value)}
+              className={createControlClass}
+            >
+              {activeCreateCategories.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs text-ledger-muted mb-1">
+              {createMode === 'revolving' ? '授信额度' : '贷款本金'} <span className="text-ledger-danger">*</span>
+            </label>
+            <input
+              name="principal"
+              type="text"
+              inputMode="decimal"
+              required
+              className={`${createControlClass} w-36`}
+              placeholder="0.00"
+            />
+          </div>
+
+          {createMode === 'revolving' ? (
+            <div>
+              <label className="block text-xs text-ledger-muted mb-1">当前已用额度（选填）</label>
+              <input
+                name="currentBalance"
+                type="text"
+                inputMode="decimal"
+                className={`${createControlClass} w-36`}
+                placeholder="留空为 0"
+              />
+            </div>
+          ) : (
+            <>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  年利率（%） <span className="text-ledger-danger">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    name="interestRatePercent"
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    className={`${createControlClass} w-28 pr-7`}
+                    placeholder="如 3.5"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-ledger-muted">%</span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  期限（月） <span className="text-ledger-danger">*</span>
+                </label>
+                <input
+                  name="termMonths"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  className={`${createControlClass} w-24`}
+                  placeholder="如 360"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">
+                  开始日期 <span className="text-ledger-danger">*</span>
+                </label>
+                <input
+                  name="startDate"
+                  type="date"
+                  required
+                  className={createControlClass}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">还款方式</label>
+                <select name="paymentMethod" className={createControlClass} defaultValue="equal_interest">
+                  {INSTALLMENT_PAYMENT_METHODS.map((method) => (
+                    <option key={method.value} value={method.value}>
+                      {method.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowCreateAdvanced((prev) => !prev)}
+            className="h-10 rounded-md border border-ledger-bg bg-ledger-bg px-3 text-xs text-ledger-muted hover:text-ledger-text transition-colors"
           >
-            <option value="">选择分类</option>
-            <option value="mortgage">🏠 房贷</option>
-            <option value="car_loan">🚗 车贷</option>
-            <option value="credit_card">💳 信用卡</option>
-            <option value="personal_loan">👤 个人贷款</option>
-            <option value="student_loan">🎓 助学贷款</option>
-            <option value="business_loan">🏢 经营贷款</option>
-            <option value="other">📦 其他</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">本金 / 授信额度</label>
-          <input
-            name="principal"
-            type="text"
-            inputMode="decimal"
-            required
-            className={createControlClass}
-            placeholder="0.00"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">当前余额 / 已用额度</label>
-          <input
-            name="currentBalance"
-            type="text"
-            inputMode="decimal"
-            className={createControlClass}
-            placeholder="循环额度留空为 0"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">年利率</label>
-          <input
-            name="interestRate"
-            type="text"
-            inputMode="decimal"
-            required
-            className={createControlClass}
-            placeholder="0.05"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">期限（月）</label>
-          <input
-            name="termMonths"
-            type="text"
-            inputMode="numeric"
-            required
-            className={createControlClass}
-            placeholder="12"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">开始日期</label>
-          <input
-            name="startDate"
-            type="date"
-            required
-            className={createControlClass}
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-ledger-muted mb-1">还款方式</label>
-          <select
-            name="paymentMethod"
-            className={createControlClass}
+            {showCreateAdvanced ? '收起更多选项 ▴' : '更多选项 ▾'}
+          </button>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="h-10 rounded-md bg-ledger-accent text-[var(--color-text-inverse)] px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            <option value="equal_interest">等额本息</option>
-            <option value="equal_principal">等额本金</option>
-            <option value="bullet">一次性还本付息</option>
-            <option value="revolving_credit">循环额度（随借随还）</option>
-          </select>
+            {loading ? '创建中...' : '创建'}
+          </button>
         </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="h-10 rounded-md bg-ledger-accent text-[var(--color-text-inverse)] px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
-        >
-          {loading ? '创建中...' : '创建'}
-        </button>
-        <p className="w-full text-xs text-ledger-muted">
-          循环额度账户：本金栏填写授信额度，当前余额填写已用额度；以后用“借入”和“还款”维护双向流水。
-        </p>
+
+        {showCreateAdvanced && (
+          <div className="flex flex-wrap items-end gap-3 border-t border-ledger-bg pt-3">
+            {createMode === 'revolving' ? (
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">年化利率（%，选填）</label>
+                <div className="relative">
+                  <input
+                    name="interestRatePercent"
+                    type="text"
+                    inputMode="decimal"
+                    className={`${createControlClass} w-32 pr-7`}
+                    placeholder="默认 0"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-ledger-muted">%</span>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs text-ledger-muted mb-1">当前剩余本金（选填）</label>
+                <input
+                  name="currentBalance"
+                  type="text"
+                  inputMode="decimal"
+                  className={`${createControlClass} w-44`}
+                  placeholder="留空默认等于贷款本金"
+                />
+              </div>
+            )}
+          </div>
+        )}
       </form>
 
       <div className="md:overflow-x-auto md:rounded-xl md:bg-ledger-surface">
@@ -695,33 +819,38 @@ export default function LiabilityManager() {
                             />
                           </div>
                           <div className="min-w-0">
-                            <label className="block text-xs text-ledger-muted mb-1">年利率</label>
+                            <label className="block text-xs text-ledger-muted mb-1">年利率(%)</label>
                             <input
                               type="text" inputMode="decimal"
                               value={editForm.interestRate}
                               onChange={e => setEditForm(prev => ({ ...prev, interestRate: e.target.value }))}
                               className="min-h-11 w-full rounded-lg border border-ledger-bg bg-ledger-surface px-3 text-sm focus:outline-none focus:border-ledger-accent md:min-h-0 md:w-20 md:rounded-md md:px-2 md:py-1.5 md:text-xs"
+                              placeholder="3.5"
                             />
                           </div>
-                          <div className="min-w-0">
-                            <label className="block text-xs text-ledger-muted mb-1">期限(月)</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={editForm.termMonths}
-                              onChange={e => setEditForm(prev => ({ ...prev, termMonths: e.target.value }))}
-                              className="min-h-11 w-full rounded-lg border border-ledger-bg bg-ledger-surface px-3 text-sm focus:outline-none focus:border-ledger-accent md:min-h-0 md:w-16 md:rounded-md md:px-2 md:py-1.5 md:text-xs"
-                            />
-                          </div>
-                          <div className="col-span-2 min-w-0 md:block">
-                            <label className="block text-xs text-ledger-muted mb-1">开始日期</label>
-                            <input
-                              type="date"
-                              value={editForm.startDate}
-                              onChange={e => setEditForm(prev => ({ ...prev, startDate: e.target.value }))}
-                              className="min-h-11 w-full rounded-lg border border-ledger-bg bg-ledger-surface px-3 text-sm focus:outline-none focus:border-ledger-accent md:min-h-0 md:w-auto md:rounded-md md:px-2 md:py-1.5 md:text-xs"
-                            />
-                          </div>
+                          {!isRevolvingCredit(editForm.paymentMethod) && (
+                            <>
+                              <div className="min-w-0">
+                                <label className="block text-xs text-ledger-muted mb-1">期限(月)</label>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={editForm.termMonths}
+                                  onChange={e => setEditForm(prev => ({ ...prev, termMonths: e.target.value }))}
+                                  className="min-h-11 w-full rounded-lg border border-ledger-bg bg-ledger-surface px-3 text-sm focus:outline-none focus:border-ledger-accent md:min-h-0 md:w-16 md:rounded-md md:px-2 md:py-1.5 md:text-xs"
+                                />
+                              </div>
+                              <div className="col-span-2 min-w-0 md:block">
+                                <label className="block text-xs text-ledger-muted mb-1">开始日期</label>
+                                <input
+                                  type="date"
+                                  value={editForm.startDate}
+                                  onChange={e => setEditForm(prev => ({ ...prev, startDate: e.target.value }))}
+                                  className="min-h-11 w-full rounded-lg border border-ledger-bg bg-ledger-surface px-3 text-sm focus:outline-none focus:border-ledger-accent md:min-h-0 md:w-auto md:rounded-md md:px-2 md:py-1.5 md:text-xs"
+                                />
+                              </div>
+                            </>
+                          )}
                           <div className="col-span-2 min-w-0 md:block">
                             <label className="block text-xs text-ledger-muted mb-1">还款方式</label>
                             <select
