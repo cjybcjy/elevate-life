@@ -121,6 +121,7 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
   );
   const recurringRules = recurringRulesData ?? [];
   const { data: goldPriceData } = useSWR('gold-price', () => readData('gold-price').then(r => r.success ? r.data : null));
+  const { data: stockPrincipalData } = useSWR('stock-principal', () => readData('stock-principal').then(r => r.success ? (r.data ?? null) : null));
 
   const cnyRate = useMemo((): Record<string, number> => forexRates ? {
     CNY: 1,
@@ -380,7 +381,12 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
           </div>
           <div className="card-body">
             <DeferredContent minHeight={160} fallback={<PanelSkeleton height={160} />}>
-              <StockTable stocks={stocks} forexRates={forexRates} pricesStale={pricesStale} />
+              <StockTable
+                stocks={stocks}
+                forexRates={forexRates}
+                pricesStale={pricesStale}
+                manualPrincipal={stockPrincipalData ?? null}
+              />
             </DeferredContent>
           </div>
         </div>

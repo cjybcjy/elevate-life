@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from 'react';
 import { createAsset, updateAsset } from '@/lib/actions/assets';
+import { saveStockPrincipal } from '@/lib/actions/stock-principal';
 import { useRouter } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import SerenityAnalysisPanel, { type SerenityAnalysisMessage } from '@/components/widgets/SerenityAnalysisPanel';
@@ -188,6 +189,84 @@ function IdleCashInlineEditor({
   );
 }
 
+function ManualPrincipalInlineEditor({
+  initialValue,
+  onSaved,
+  onCancel,
+  onError,
+}: {
+  initialValue: number;
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+  onError: (message: string) => void;
+}) {
+  const [value, setValue] = useState(initialValue > 0 ? String(initialValue) : '');
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (saving) return;
+    const trimmed = value.trim();
+    const num = trimmed === '' ? null : Number.parseFloat(trimmed);
+    if (num !== null && (!Number.isFinite(num) || num < 0)) {
+      onError('投入本金请输入大于等于 0 的数字');
+      return;
+    }
+
+    onError('');
+    setSaving(true);
+    try {
+      const result = await saveStockPrincipal(num === null ? null : num.toString());
+      if (!result.success) {
+        if (result.error?.includes('会话密钥')) {
+          window.location.href = '/login';
+          return;
+        }
+        onError(result.error || '保存本金失败');
+        return;
+      }
+      await onSaved();
+      onCancel();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="text-xs text-ledger-muted">¥</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') void save();
+          if (e.key === 'Escape') onCancel();
+        }}
+        className="w-28 rounded-md bg-ledger-bg border border-ledger-accent px-2 py-0.5 text-xs text-[var(--color-text-primary)] focus:outline-none"
+        placeholder="总投入现金"
+        autoFocus
+      />
+      <button
+        type="button"
+        onClick={() => void save()}
+        disabled={saving}
+        className="text-xs text-green-400 hover:text-green-300 disabled:opacity-50"
+      >
+        {saving ? '...' : '✓'}
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={saving}
+        className="text-xs text-ledger-muted hover:text-[var(--color-text-primary)]"
+      >
+        ✕
+      </button>
+    </span>
+  );
+}
+
 function readStoredAiConfig(): FinanceAiConfig {
   if (typeof window === 'undefined') return DEFAULT_FINANCE_AI_CONFIG;
 
@@ -211,10 +290,12 @@ export default function StockTable({
   stocks,
   forexRates,
   pricesStale = false,
+  manualPrincipal = null,
 }: {
   stocks: Stock[];
   forexRates?: StockForexRates;
   pricesStale?: boolean;
+  manualPrincipal?: number | null;
 }) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
@@ -231,6 +312,10 @@ export default function StockTable({
     toCny,
   } = summarizeStockHoldings(stocks, forexRates);
 
+  const displayedPrincipalCny = manualPrincipal ?? totalCostCny;
+
+  const [editingPrincipal, setEditingPrincipal] = useState(false);
+  const [clearingPrincipal, setClearingPrincipal] = useState(false);
   const [editingSingleCash, setEditingSingleCash] = useState(false);
   const [multiCashOpen, setMultiCashOpen] = useState(false);
   const [editingCashId, setEditingCashId] = useState<string | null>(null);
@@ -245,6 +330,31 @@ export default function StockTable({
   async function refreshAssetsAfterCashSave() {
     await mutate('assets');
     router.refresh();
+  }
+
+  async function refreshPrincipalAfterSave() {
+    await mutate('stock-principal');
+    router.refresh();
+  }
+
+  async function clearManualPrincipal() {
+    if (clearingPrincipal) return;
+    setCashError('');
+    setClearingPrincipal(true);
+    try {
+      const result = await saveStockPrincipal(null);
+      if (!result.success) {
+        if (result.error?.includes('会话密钥')) {
+          window.location.href = '/login';
+          return;
+        }
+        setCashError(result.error || '清除手动本金失败');
+        return;
+      }
+      await refreshPrincipalAfterSave();
+    } finally {
+      setClearingPrincipal(false);
+    }
   }
 
   const aiProviderLabel = FINANCE_AI_PROVIDER_PRESETS[aiConfig.provider as keyof typeof FINANCE_AI_PROVIDER_PRESETS]?.label ?? '自定义模型';
@@ -362,8 +472,41 @@ export default function StockTable({
       )}
       <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
         <div className="flex items-center gap-3 text-sm flex-wrap">
-          <span className="text-ledger-muted">
-            本金 <span className="text-[var(--color-text-primary)] font-medium">{fmt(totalCostCny, 'CNY')}</span>
+          <span className="text-ledger-muted inline-flex items-center gap-1">
+            本金
+            {editingPrincipal ? (
+              <ManualPrincipalInlineEditor
+                initialValue={displayedPrincipalCny}
+                onSaved={refreshPrincipalAfterSave}
+                onCancel={() => { setEditingPrincipal(false); setCashError(''); }}
+                onError={setCashError}
+              />
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => { setCashError(''); setEditingPrincipal(true); }}
+                  className="text-[var(--color-text-primary)] font-medium cursor-pointer hover:text-ledger-accent border-b border-dashed border-ledger-muted/40"
+                  title="点击手动修改股票账户总投入本金（与市值不联动，多端同步）"
+                >
+                  {fmt(displayedPrincipalCny, 'CNY')}
+                </button>
+                {manualPrincipal !== null && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void clearManualPrincipal()}
+                      disabled={clearingPrincipal}
+                      className="text-xs text-ledger-muted/60 hover:text-[var(--color-text-primary)] disabled:opacity-50"
+                      title="恢复按持仓成本自动计算"
+                    >
+                      ↺
+                    </button>
+                    <span className="text-xs text-ledger-accent">手动</span>
+                  </>
+                )}
+              </>
+            )}
           </span>
           <span className="text-ledger-muted/30">|</span>
           <span className="text-ledger-muted">市值 <span className="text-ledger-success font-medium">{fmt(totalValueCny, 'CNY')}</span></span>

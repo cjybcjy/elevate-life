@@ -12,6 +12,7 @@ type AccountPasswordModule = {
     userId: string;
     oldDerivedKey: string;
     newDerivedKey: string;
+    stockPrincipal?: string | null;
     assets: Array<{ id: string; balance: string; costPrice: string | null }>;
     liabilities: Array<{
       id: string;
@@ -25,6 +26,7 @@ type AccountPasswordModule = {
       soldPrice: string | null;
     }>;
   }) => {
+    stockPrincipal: string | null;
     assets: Array<{ id: string; balance: string; costPrice: string | null }>;
     liabilities: Array<{
       id: string;
@@ -107,6 +109,7 @@ test('rotateUserEncryptedFields re-encrypts asset, liability, and possession sec
     userId,
     oldDerivedKey,
     newDerivedKey,
+    stockPrincipal: encryptValue('200000.0000', oldDerivedKey, userId),
     assets: [
       {
         id: 'asset-1',
@@ -147,6 +150,8 @@ test('rotateUserEncryptedFields re-encrypts asset, liability, and possession sec
     ],
   });
 
+  assert.equal(decryptValue(rotated.stockPrincipal!, newDerivedKey, userId), '200000.0000');
+  assert.throws(() => decryptValue(rotated.stockPrincipal!, oldDerivedKey, userId));
   assert.equal(decryptValue(rotated.assets[0].balance, newDerivedKey, userId), '123.4500');
   assert.equal(decryptValue(rotated.assets[0].costPrice!, newDerivedKey, userId), '100.0000');
   assert.equal(rotated.assets[1].costPrice, null);

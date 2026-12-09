@@ -94,7 +94,7 @@ export async function changePassword(data: {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { passwordHash: true },
+      select: { passwordHash: true, stockPrincipal: true },
     });
     if (!user) return { success: false, error: '账号不存在' };
 
@@ -128,6 +128,7 @@ export async function changePassword(data: {
         userId,
         oldDerivedKey,
         newDerivedKey,
+        stockPrincipal: user.stockPrincipal,
         assets,
         liabilities,
         possessions,
@@ -169,7 +170,10 @@ export async function changePassword(data: {
 
       await tx.user.update({
         where: { id: userId },
-        data: { passwordHash },
+        data: {
+          passwordHash,
+          ...(user.stockPrincipal !== null ? { stockPrincipal: rotated.stockPrincipal } : {}),
+        },
       });
     });
 

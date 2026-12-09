@@ -8,6 +8,7 @@ import { getCategories } from '@/lib/actions/categories';
 import { getGoals } from '@/lib/actions/goals';
 import { getRecurringRules } from '@/lib/actions/recurring';
 import { getCurrentGoldPrice } from '@/lib/actions/gold';
+import { getStockPrincipal } from '@/lib/actions/stock-principal';
 import { getCachedForexRates } from '@/lib/services/price/sources/forex';
 import { parseBudgetQuery } from './budget-query';
 
@@ -22,6 +23,7 @@ const readers = {
   goals: getGoals,
   'recurring-rules': getRecurringRules,
   'gold-price': getCurrentGoldPrice,
+  'stock-principal': getStockPrincipal,
 };
 
 function json(body: unknown, status = 200) {

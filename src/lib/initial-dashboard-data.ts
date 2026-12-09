@@ -8,6 +8,7 @@ import { getCategories } from '@/lib/actions/categories';
 import { getGoals } from '@/lib/actions/goals';
 import { getRecurringRules } from '@/lib/actions/recurring';
 import { getCurrentGoldPrice } from '@/lib/actions/gold';
+import { getStockPrincipal } from '@/lib/actions/stock-principal';
 import { getCachedForexRates } from '@/lib/services/price/sources/forex';
 import { initialSnapshot } from '@/lib/initial-snapshot';
 
@@ -34,6 +35,7 @@ export async function getInitialDashboardData(pathname: string | null, date: str
       fallback[`budgets:${date}`] = budgets();
       fallback.categories = categories();
       fallback['gold-price'] = initialSnapshot(getCurrentGoldPrice(), result => result.data ?? null);
+      fallback['stock-principal'] = initialSnapshot(getStockPrincipal(), result => result.data ?? null);
       break;
     case '/management/assets':
       fallback.assets = assets();

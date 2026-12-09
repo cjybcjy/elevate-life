@@ -50,6 +50,7 @@ elevate-life/
 ### ③ 密钥派生与字段级加密
 - 登录时在 `src/lib/auth.ts` 校验密码，并以 `scryptSync(password, userId)` 派生 `derivedKey`，写入 JWT 并缓存在进程内存 `src/lib/key-cache.ts`（`globalThis`，TTL 对齐会话过期时间）。
 - **加密存储字段（`enc:` 前缀，AES-256-GCM）**：
+  - `User`：`stockPrincipal`（手动记录的股票账户投入本金）
   - `Asset`：`balance`、`costPrice`
   - `Liability`：`principal`、`currentBalance`、`monthlyPayment`
   - `Possession`：`purchasePrice`、`soldPrice`

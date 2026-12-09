@@ -42,6 +42,7 @@ export function rotateUserEncryptedFields(input: {
   userId: string;
   oldDerivedKey: string;
   newDerivedKey: string;
+  stockPrincipal?: string | null;
   assets: EncryptedAssetRecord[];
   liabilities: EncryptedLiabilityRecord[];
   possessions: EncryptedPossessionRecord[];
@@ -49,6 +50,9 @@ export function rotateUserEncryptedFields(input: {
   const { userId, oldDerivedKey, newDerivedKey } = input;
 
   return {
+    stockPrincipal: input.stockPrincipal
+      ? encryptValue(decryptValue(input.stockPrincipal, oldDerivedKey, userId), newDerivedKey, userId)
+      : null,
     assets: input.assets.map((asset) => ({
       id: asset.id,
       balance: encryptValue(decryptValue(asset.balance, oldDerivedKey, userId), newDerivedKey, userId),

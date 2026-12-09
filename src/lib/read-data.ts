@@ -7,6 +7,7 @@ import type { getCategories } from '@/lib/actions/categories';
 import type { getGoals } from '@/lib/actions/goals';
 import type { getRecurringRules } from '@/lib/actions/recurring';
 import type { getCurrentGoldPrice } from '@/lib/actions/gold';
+import type { getStockPrincipal } from '@/lib/actions/stock-principal';
 import type { ForexRates } from '@/lib/services/price/sources/forex';
 
 type Readers = {
@@ -21,6 +22,7 @@ type Readers = {
   goals: typeof getGoals;
   'recurring-rules': typeof getRecurringRules;
   'gold-price': typeof getCurrentGoldPrice;
+  'stock-principal': typeof getStockPrincipal;
   'forex-rates': () => Promise<{ success: boolean; data?: ForexRates; error?: string }>;
 };
 
