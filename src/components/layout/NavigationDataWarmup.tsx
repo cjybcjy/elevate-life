@@ -7,7 +7,6 @@ import { useAssets } from '@/hooks/useAssets';
 import { useLiabilities } from '@/hooks/useLiabilities';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useBudgets } from '@/hooks/useBudgets';
-import { useForecast } from '@/hooks/useForecast';
 import { readData } from '@/lib/read-data';
 import { hasNavigationModule, warmNavigationModule } from '@/lib/navigation-modules';
 import {
@@ -20,7 +19,7 @@ import {
 // Form data is useful across more routes than the home page's forecast/quotes.
 const resourcePriority = [
   'assets', 'transactions', 'categories', 'budgets-list', 'budgets',
-  'liabilities', 'goals', 'recurring-rules', 'forecast', 'gold-price',
+  'liabilities', 'goals', 'recurring-rules', 'gold-price',
 ];
 
 // These subscriptions use the same keys and provider as the destination pages.
@@ -42,7 +41,6 @@ export default function NavigationDataWarmup() {
   const liabilities = useLiabilities(needs('liabilities'));
   const transactions = useTransactions(undefined, needs('transactions'));
   const budgets = useBudgets(date, needs('budgets'));
-  const forecast = useForecast(12, needs('forecast'));
   const categories = useSWR(needs('categories') ? 'categories' : null, () => readData('categories').then(r => {
     if (!r.success) throw new Error(r.error);
     return r.data ?? [];
@@ -65,7 +63,7 @@ export default function NavigationDataWarmup() {
   }));
 
   const reads = {
-    assets, liabilities, transactions, budgets, forecast, categories, goals,
+    assets, liabilities, transactions, budgets, categories, goals,
     'budgets-list': budgetList, 'recurring-rules': recurringRules, 'gold-price': goldPrice,
   };
   const loading = Object.values(reads).some(read => read.isLoading);

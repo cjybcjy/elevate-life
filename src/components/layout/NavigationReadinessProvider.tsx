@@ -7,7 +7,7 @@ import { warmNavigationModule } from '@/lib/navigation-modules';
 import { readData } from '@/lib/read-data';
 
 export const navigationRouteResources = {
-  '/': ['assets', 'liabilities', 'transactions', 'forecast', 'budgets', 'categories', 'goals', 'gold-price'],
+  '/': ['assets', 'liabilities', 'transactions', 'budgets', 'categories', 'gold-price'],
   '/management/assets': ['assets', 'transactions'],
   '/management/liabilities': ['assets', 'liabilities', 'transactions'],
   '/management/ledger': ['assets', 'transactions', 'categories'],
@@ -49,12 +49,11 @@ export function scheduleNavigationIdle(callback: () => void) {
 
 function resourceKey(resource: NavigationResource, date: string) {
   if (resource === 'budgets') return `budgets:${date}`;
-  if (resource === 'forecast') return 'forecast:12';
   return resource;
 }
 
 async function readNavigationResource(resource: NavigationResource, date: string) {
-  const query: Record<string, string | number> | undefined = resource === 'budgets' ? { date } : resource === 'forecast' ? { months: 12 } : undefined;
+  const query: Record<string, string | number> | undefined = resource === 'budgets' ? { date } : undefined;
   const result = await readData(resource, query);
   if (!result.success) throw new Error(result.error || '读取数据失败，请重试');
   if (resource === 'assets') {
@@ -62,10 +61,6 @@ async function readNavigationResource(resource: NavigationResource, date: string
   }
   if (resource === 'liabilities' || resource === 'transactions' || resource === 'budgets') {
     return { data: result.data ?? [] };
-  }
-  if (resource === 'forecast') {
-    if (!result.data) throw new Error('读取预测失败，请重试');
-    return result.data;
   }
   return result.data ?? (resource === 'gold-price' ? null : []);
 }

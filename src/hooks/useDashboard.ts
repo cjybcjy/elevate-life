@@ -5,11 +5,12 @@ import { useForecast } from './useForecast';
 import { readData } from '@/lib/read-data';
 import useSWR from 'swr';
 
-export function useDashboard() {
+export function useDashboard(options?: { includeForecast?: boolean }) {
+  const includeForecast = options?.includeForecast ?? true;
   const assets = useAssets();
   const liabilities = useLiabilities();
   const transactions = useTransactions();
-  const forecast = useForecast();
+  const forecast = useForecast(12, includeForecast);
   const forex = useSWR('forex-rates', async () => {
     const result = await readData('forex-rates');
     if (!result.success || !result.data) {

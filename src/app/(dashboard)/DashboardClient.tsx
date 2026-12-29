@@ -1,7 +1,7 @@
 'use client';
 
 import { readData } from '@/lib/read-data';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { buildDashboardMonthlyCashflow } from '@/lib/dashboard-cashflow';
 
 import Link from '@/components/layout/NavigationLink';
@@ -95,24 +95,28 @@ const categoryConfig: Record<string, { icon: string; color: string; label: strin
 };
 
 export default function DashboardClient({ currentDate }: { currentDate: string }) {
+  const [showTrends, setShowTrends] = useState(false);
   const {
     assets, liabilities, transactions, forecast,
     forexRates, pricesStale, isLoading, error, forecastIsLoading, forecastError,
-  } = useDashboard();
+  } = useDashboard({ includeForecast: showTrends });
 
   const { data: budgetProgressData, error: budgetError } = useBudgets(currentDate);
   const budgetProgress = budgetProgressData?.data ?? [];
   const { data: categoriesData } = useSWR('categories', () => readData('categories').then(r => r.success ? (r.data ?? []) : []));
   const categories = categoriesData ?? [];
 
-  const { data: goalsData, error: goalsError } = useSWR('goals', async () => {
-    const result = await readData('goals');
-    if (!result.success) throw new Error(result.error || 'Failed to fetch goals');
-    return result.data ?? [];
-  });
+  const { data: goalsData, error: goalsError } = useSWR(
+    showTrends ? 'goals' : null,
+    async () => {
+      const result = await readData('goals');
+      if (!result.success) throw new Error(result.error || 'Failed to fetch goals');
+      return result.data ?? [];
+    },
+  );
   const goals = goalsData ?? [];
   const { data: recurringRulesData, error: recurringRulesError } = useSWR(
-    goals.length > 0 ? 'recurring-rules' : null,
+    showTrends && goals.length > 0 ? 'recurring-rules' : null,
     async () => {
       const result = await readData('recurring-rules');
       if (!result.success) throw new Error(result.error || 'Failed to fetch recurring rules');
@@ -414,83 +418,127 @@ export default function DashboardClient({ currentDate }: { currentDate: string }
         </div>
       </ErrorBoundary>
 
-      {/* Scissor */}
-      <ErrorBoundary name="Scissor">
-        <div className="card">
-          <div className="card-header">
-            <span>收支剪刀图</span>
-            <Link pending href="/management/ledger" className="btn btn-outline btn-sm">管理</Link>
-          </div>
-          <div className="card-body">
-            <div style={{ display: 'flex', gap: 16, fontSize: 13, marginBottom: 8 }}>
-              <span style={{ color: 'var(--color-text-secondary)' }}>本月收入 <AmountDisplay amount={curIncome} className="font-medium" /></span>
-              <span style={{ color: 'var(--color-text-secondary)' }}>支出 <AmountDisplay amount={curExpense} className="font-medium" /></span>
-              <span style={{ color: 'var(--color-text-secondary)' }}>盈余率 <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>{curIncome > 0 ? ((curIncome - curExpense) / curIncome * 100).toFixed(1) : '0'}%</span></span>
+      {/* Collapsible trends & planning layer */}
+      <section style={{ gridColumn: '1 / -1', display: 'grid', gap: '16px' }}>
+        <div
+          className="card"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            padding: '14px 20px',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              趋势与规划
             </div>
-            <DeferredContent minHeight={400} fallback={<ChartSkeleton height={400} />}>
-              <ScissorChart months={months} income={incomeData} expense={expenseData} survivalLine={curIncome * 0.5} />
-            </DeferredContent>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+              收支剪刀图 · 现金流预测 · 储蓄目标追踪
+            </div>
           </div>
+          <button
+            type="button"
+            aria-expanded={showTrends}
+            aria-controls="dashboard-trends-section"
+            onClick={() => setShowTrends((current) => !current)}
+            className="btn btn-outline btn-sm shrink-0"
+          >
+            {showTrends ? '收起 ▴' : '展开查看 ▾'}
+          </button>
         </div>
-      </ErrorBoundary>
 
-      {/* Forecast */}
-      <ErrorBoundary name="Forecast">
-        <div className="card">
-          <div className="card-header">
-            <span style={{ whiteSpace: 'nowrap' }}>现金流预测</span>
-            {forecastPending || forecastReadError ? (
-              <span role="status" style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                {forecastReadError ? '预测暂不可用' : '预测加载中…'}
-              </span>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                <span>覆盖 <span style={{ color: 'var(--color-text-primary)', fontWeight: 700 }}>未来 {fmonths.length} 个月</span></span>
-                <span>现金安全期 <span style={{ color: 'var(--color-text-primary)', fontWeight: 700 }}>{runwayLabel}</span></span>
-                <span>预警 <span style={{ fontWeight: 700, color: forecastWarningLevel === 'red' ? 'var(--color-danger)' : forecastWarningLevel === 'yellow' ? 'var(--color-warning)' : 'var(--color-text-primary)' }}>{forecastWarningLevel === 'red' ? '危险' : forecastWarningLevel === 'yellow' ? '预警' : '健康'}</span></span>
+        {showTrends && (
+          <div
+            id="dashboard-trends-section"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
+              gap: '16px',
+            }}
+          >
+            {/* Scissor */}
+            <ErrorBoundary name="Scissor">
+              <div className="card">
+                <div className="card-header">
+                  <span>收支剪刀图</span>
+                  <Link pending href="/management/ledger" className="btn btn-outline btn-sm">管理</Link>
+                </div>
+                <div className="card-body">
+                  <div style={{ display: 'flex', gap: 16, fontSize: 13, marginBottom: 8 }}>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>本月收入 <AmountDisplay amount={curIncome} className="font-medium" /></span>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>支出 <AmountDisplay amount={curExpense} className="font-medium" /></span>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>盈余率 <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>{curIncome > 0 ? ((curIncome - curExpense) / curIncome * 100).toFixed(1) : '0'}%</span></span>
+                  </div>
+                  <DeferredContent minHeight={400} fallback={<ChartSkeleton height={400} />}>
+                    <ScissorChart months={months} income={incomeData} expense={expenseData} survivalLine={curIncome * 0.5} />
+                  </DeferredContent>
+                </div>
               </div>
-            )}
-          </div>
-          <div className="card-body">
-            {goalContributionPlan.calendarPending && !forecastPending && !forecastReadError && (
-              <p className="mb-3 text-xs text-ledger-muted">部分日期的工作日或交易日安排尚未收录，相应的周期供款暂未计入预测。</p>
-            )}
-            {forecastReadError ? (
-              <div role="alert">预测暂时无法加载，请稍后重试。</div>
-            ) : forecastPending ? (
-              <ChartSkeleton height={310} />
-            ) : (
-              <DeferredContent minHeight={310} fallback={<ChartSkeleton height={310} />}>
-                <CashflowForecastChart
-                  months={fmonths}
-                  cumulative={fcumulative}
-                  currentCash={currentCash}
-                  contributionEvents={goalContributionPlan.events}
-                />
-              </DeferredContent>
-            )}
-          </div>
-        </div>
-      </ErrorBoundary>
+            </ErrorBoundary>
 
-      {/* Goals — long-term direction after near-term cash safety */}
-      <ErrorBoundary name="Goals">
-        <div style={{ gridColumn: '1 / -1' }}>
-          {goalDataError || (goals.length > 0 && forecastError) ? (
-            <div className="card card-body" role="alert">目标进度暂时无法加载，请稍后重试。</div>
-          ) : goalDataPending || (goals.length > 0 && forecastIsLoading) ? (
-            <PanelSkeleton height={220} />
-          ) : (
-            <DeferredContent minHeight={220} fallback={<PanelSkeleton height={220} />}>
-              <GoalTracker
-                goals={goals}
-                assets={assets}
-                monthlyContributionByGoal={goalContributionPlan.monthlyByGoal}
-              />
-            </DeferredContent>
-          )}
-        </div>
-      </ErrorBoundary>
+            {/* Forecast */}
+            <ErrorBoundary name="Forecast">
+              <div className="card">
+                <div className="card-header">
+                  <span style={{ whiteSpace: 'nowrap' }}>现金流预测</span>
+                  {forecastPending || forecastReadError ? (
+                    <span role="status" style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      {forecastReadError ? '预测暂不可用' : '预测加载中…'}
+                    </span>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      <span>覆盖 <span style={{ color: 'var(--color-text-primary)', fontWeight: 700 }}>未来 {fmonths.length} 个月</span></span>
+                      <span>现金安全期 <span style={{ color: 'var(--color-text-primary)', fontWeight: 700 }}>{runwayLabel}</span></span>
+                      <span>预警 <span style={{ fontWeight: 700, color: forecastWarningLevel === 'red' ? 'var(--color-danger)' : forecastWarningLevel === 'yellow' ? 'var(--color-warning)' : 'var(--color-text-primary)' }}>{forecastWarningLevel === 'red' ? '危险' : forecastWarningLevel === 'yellow' ? '预警' : '健康'}</span></span>
+                    </div>
+                  )}
+                </div>
+                <div className="card-body">
+                  {goalContributionPlan.calendarPending && !forecastPending && !forecastReadError && (
+                    <p className="mb-3 text-xs text-ledger-muted">部分日期的工作日或交易日安排尚未收录，相应的周期供款暂未计入预测。</p>
+                  )}
+                  {forecastReadError ? (
+                    <div role="alert">预测暂时无法加载，请稍后重试。</div>
+                  ) : forecastPending ? (
+                    <ChartSkeleton height={310} />
+                  ) : (
+                    <DeferredContent minHeight={310} fallback={<ChartSkeleton height={310} />}>
+                      <CashflowForecastChart
+                        months={fmonths}
+                        cumulative={fcumulative}
+                        currentCash={currentCash}
+                        contributionEvents={goalContributionPlan.events}
+                      />
+                    </DeferredContent>
+                  )}
+                </div>
+              </div>
+            </ErrorBoundary>
+
+            {/* Goals — long-term direction after near-term cash safety */}
+            <ErrorBoundary name="Goals">
+              <div style={{ gridColumn: '1 / -1' }}>
+                {goalDataError || (goals.length > 0 && forecastError) ? (
+                  <div className="card card-body" role="alert">目标进度暂时无法加载，请稍后重试。</div>
+                ) : goalDataPending || (goals.length > 0 && forecastIsLoading) ? (
+                  <PanelSkeleton height={220} />
+                ) : (
+                  <DeferredContent minHeight={220} fallback={<PanelSkeleton height={220} />}>
+                    <GoalTracker
+                      goals={goals}
+                      assets={assets}
+                      monthlyContributionByGoal={goalContributionPlan.monthlyByGoal}
+                    />
+                  </DeferredContent>
+                )}
+              </div>
+            </ErrorBoundary>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
