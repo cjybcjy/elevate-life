@@ -19,10 +19,10 @@ elevate-life/
 │   │   ├── (dashboard)/           # 11 个核心业务页（总览、资产、负债、账本、预算、目标、周期、分类、物品、持仓成本、我的）
 │   │   ├── api/                   # /api/data/[resource] 统一读 + AI / 行情 / Cron / Auth 路由
 │   │   └── privacy|terms|support|account-deletion  # 公开合规页
-│   ├── components/                # UI 组件（layout / widgets / charts / ledger / slides / providers）
+│   ├── components/                # UI 组件（layout / widgets / charts / ledger / providers）
 │   ├── hooks/                     # 6 个 SWR 数据钩子（useAssets / useTransactions 等）
 │   └── lib/
-│       ├── actions/               # 13 个 Server Actions 写入入口（含各域 getter）
+│       ├── actions/               # 12 个 Server Actions 写入入口（含各域 getter）
 │       ├── services/              # 后台与跨表服务（asset-balance / recurring-processor / fund-dca / price/）
 │       ├── security/              # 凭据校验、PG 限流、AI Endpoint 白名单
 │       └── *.ts (+ *.test.ts)     # 纯函数财务规则与日历（188 个单元测试）
