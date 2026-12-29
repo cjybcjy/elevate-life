@@ -46,6 +46,6 @@ test('desktop sidebar groups separate daily core from planning and settings', ()
   );
   assert.deepEqual(
     SIDEBAR_NAV_GROUPS[0].items.map((item) => item.href),
-    ['/', '/management/ledger', '/management/assets', '/management/liabilities', '/management/budget'],
+    ['/', '/management/assets', '/management/liabilities', '/management/budget', '/management/ledger'],
   );
 });

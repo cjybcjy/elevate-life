@@ -23,8 +23,8 @@ test('mobile more menu exposes every non-primary route from the shared navigatio
   assert.deepEqual(
     MOBILE_MORE_NAV_ITEMS.map((item) => item.href),
     [
-      '/management/ledger',
       '/management/liabilities',
+      '/management/ledger',
       '/management/recurring',
       '/management/goals',
       '/investment-cost',
